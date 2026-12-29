@@ -459,6 +459,8 @@ mark { background: var(--mark-bg); color: inherit; border-radius: 3px; padding: 
 .toc-empty { padding: 22px 12px; text-align: center; font-size: 0.85rem; color: var(--ink-3); }
 .toc-scrim { display: none; }
 
+.mobile-note { display: none; }
+
 .pdf-wrap { position: relative; flex: 1 1 auto; min-width: 0; background: #4b4f56; }
 .pdf-wrap iframe { display: block; width: 100%; height: 100%; border: 0; background: #fff; }
 
@@ -479,16 +481,22 @@ mark { background: var(--mark-bg); color: inherit; border-radius: 3px; padding: 
   .info-grid { grid-template-columns: minmax(0, 1fr); }
   .list-head, .row { grid-template-columns: 82px 92px minmax(0, 1fr) 152px 44px; gap: 10px; padding-left: 16px; padding-right: 16px; }
 
-  /* TOC becomes an overlay drawer on narrow screens */
+  /* TOC becomes an overlay drawer on narrow screens.
+     Shown/hidden with display (no transform animation): sliding a composited
+     layer across the native PDF frame can stall rendering in Chromium. */
   .toc {
     position: fixed; top: 0; bottom: 0; left: 0; z-index: 60;
-    width: min(86vw, 340px); flex-basis: auto;
-    transform: translateX(-104%); transition: transform 0.22s ease;
+    width: min(86vw, 340px); flex-basis: auto; display: none;
     box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35);
   }
-  .reader:not(.toc-open) .toc { display: flex; }
-  .reader.toc-open .toc { transform: none; }
+  .reader.toc-open .toc { display: flex; }
   .toc-close { display: inline-flex; }
+  .mobile-note {
+    display: block; flex: 0 0 auto; margin: 0; padding: 7px 12px; text-align: center;
+    background: var(--surface-2); border-bottom: 1px solid var(--line);
+    font-size: 0.78rem; line-height: 1.45; color: var(--ink-2);
+  }
+  .mobile-note b { color: var(--ink); font-weight: 700; }
   .toc-scrim {
     position: fixed; inset: 0; z-index: 55; background: rgba(10, 10, 14, 0.45);
   }

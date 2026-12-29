@@ -684,6 +684,7 @@
               '<span class="hide-sm">다운로드</span><span class="show-sm">저장</span></a>' +
           '</div>' +
         '</header>' +
+        '<p class="mobile-note">모바일 브라우저에서 PDF가 바로 보이지 않으면 상단의 <b>새 탭</b> 또는 <b>저장</b>을 이용하세요.</p>' +
         '<div class="reader-body">' +
           '<aside class="toc" id="toc" aria-label="PDF 목록">' +
             '<div class="toc-head">' +
