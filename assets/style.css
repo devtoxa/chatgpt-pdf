@@ -491,7 +491,6 @@ mark { background: var(--mark-bg); color: inherit; border-radius: 3px; padding: 
   .toc-close { display: inline-flex; }
   .toc-scrim {
     position: fixed; inset: 0; z-index: 55; background: rgba(10, 10, 14, 0.45);
-    -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px);
   }
   .reader.toc-open .toc-scrim { display: block; }
 }

@@ -417,8 +417,10 @@
                 '<span class="chip">' + esc(s.firstDate) + ' ~ ' + esc(s.lastDate) + '</span>' +
               '</div>' +
               '<div class="cat-actions">' +
-                '<a class="btn btn-primary" href="#/c/' + esc(cat.id) + '/index">폴더 목차 PDF 보기</a>' +
-                '<a class="btn" href="' + encPath(catIndexRel(cat)) + '" target="_blank" rel="noopener">목차 새 탭에서 열기 ↗</a>' +
+                (cat.indexFile
+                  ? '<a class="btn btn-primary" href="#/c/' + esc(cat.id) + '/index">폴더 목차 PDF 보기</a>' +
+                    '<a class="btn" href="' + encPath(catIndexRel(cat)) + '" target="_blank" rel="noopener">목차 새 탭에서 열기 ↗</a>'
+                  : '') +
                 '<a class="btn btn-ghost" href="#/master">전체 인덱스</a>' +
               '</div>' +
             '</div>' +
@@ -827,6 +829,19 @@
   else if (mq.addListener) mq.addListener(onMqChange);
 
   /* -------------------------------------------------------------------- init */
+
+  // Clicking the brand / "홈" always lands on a clean home view (search cleared).
+  document.querySelectorAll('.brand, .site-nav a[data-nav="home"]').forEach(function (a) {
+    a.addEventListener('click', function (e) {
+      state.homeQ = '';
+      if (parseRoute().name === 'home') {
+        e.preventDefault();
+        renderHome();
+        window.scrollTo(0, 0);
+        if (location.hash === '#') history.replaceState(null, '', location.pathname + location.search);
+      }
+    });
+  });
 
   initTheme();
   window.addEventListener('hashchange', onRoute);
