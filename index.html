@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ChatGPT 대화 아카이브</title>
+  <meta name="description" content="2023–2026 ChatGPT 대화 아카이브 — 카테고리별 PDF 인덱스와 뷰어. 1,917개 대화를 PDF로 바로 열어보세요.">
+  <meta name="color-scheme" content="light dark">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('archive-theme');
+        if (t !== 'light' && t !== 'dark') {
+          t = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      } catch (e) { /* file:// without storage: keep default */ }
+    })();
+  </script>
+  <link rel="stylesheet" href="assets/style.css">
+  <script src="archive-data.js" defer></script>
+  <script src="assets/app.js" defer></script>
+</head>
+<body>
+  <header class="site-header" id="siteHeader">
+    <div class="wrap header-inner">
+      <a class="brand" href="#/" aria-label="ChatGPT 대화 아카이브 홈">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h5"/></svg>
+        </span>
+        <span class="brand-text">
+          <strong>ChatGPT 대화 아카이브</strong>
+          <small>PDF Index &amp; Viewer</small>
+        </span>
+      </a>
+
+      <nav class="site-nav" aria-label="주요 메뉴">
+        <a href="#/" data-nav="home">홈</a>
+        <a href="#/master" data-nav="master">전체 인덱스 PDF</a>
+      </nav>
+
+      <button class="theme-btn" id="themeToggle" type="button" aria-label="다크 테마로 전환" title="테마 전환">
+        <svg class="ico-moon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+        <svg class="ico-sun" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main id="app" tabindex="-1">
+    <noscript>
+      <div class="wrap">
+        <div class="fatal">
+          <h1>JavaScript가 필요합니다</h1>
+          <p>이 페이지는 PDF 목록과 뷰어를 표시하기 위해 JavaScript를 사용합니다. 브라우저에서 JavaScript를 허용해 주세요.</p>
+        </div>
+      </div>
+    </noscript>
+  </main>
+
+  <footer class="site-footer" id="siteFooter">
+    <div class="wrap footer-inner">
+      <span><b>ChatGPT 대화 아카이브</b> · 2023.02 — 2026.12 · 개별 대화 PDF 1,917개 · 12개 카테고리</span>
+      <span>개인정보·개인사 비식별 처리 완료 · 시작 페이지 <code>index.html</code></span>
+    </div>
+  </footer>
+</body>
+</html>
