@@ -178,6 +178,8 @@
 
   var state = {
     homeQ: '',
+    homeScroll: null,
+    readerBack: '#/',
     cat: { id: null, q: '', year: 'all', sort: 'seq-asc', limit: 100 },
     catScroll: null,
     tocOpen: isDesktopToc()
@@ -192,6 +194,7 @@
       try { return decodeURIComponent(p); } catch (e) { return p; }
     });
     if (parts[0] === 'master') return { name: 'reader', kind: 'master' };
+    if (parts[0] === 'categories') return { name: 'home', focus: 'categories' };
     if (parts[0] === 'v' && CAT_MAP.has(parts[1]) && parts[2]) {
       return { name: 'reader', kind: 'item', cat: CAT_MAP.get(parts[1]), seq: parts[2] };
     }
@@ -207,11 +210,14 @@
   }
 
   function updateNav(route) {
-    var isMaster = route.name === 'reader' && route.kind === 'master';
+    var tab = route.name === 'home' ? (route.focus === 'categories' ? 'categories' : 'home')
+      : route.name === 'category' ? 'categories'
+      : route.kind === 'master' ? 'master' : 'categories';
     document.querySelectorAll('.site-nav a').forEach(function (a) {
-      var on = (a.dataset.nav === 'home' && route.name === 'home') ||
-               (a.dataset.nav === 'master' && isMaster);
+      var on = a.dataset.nav === tab;
       a.classList.toggle('active', on);
+      if (on) a.setAttribute('aria-current', 'page');
+      else a.removeAttribute('aria-current');
     });
   }
 
@@ -221,13 +227,29 @@
     if (lastView.name === 'category' && route.name === 'reader') {
       state.catScroll = { id: lastView.catId, y: window.scrollY };
     }
+    if (lastView.name === 'home' && route.name !== 'home') {
+      state.homeScroll = window.scrollY;
+    }
+    if (route.name === 'reader' && lastView.name !== 'reader') {
+      state.readerBack = lastView.name === 'category' && lastView.catId
+        ? '#/c/' + lastView.catId : '#/';
+    }
+    if (route.name !== 'reader') destroyPdf();
 
     document.body.classList.toggle('reader-mode', route.name === 'reader');
     updateNav(route);
 
     if (route.name === 'home') {
       renderHome();
-      window.scrollTo(0, 0);
+      if (route.focus === 'categories') {
+        var cs = document.getElementById('catSection');
+        if (cs) cs.scrollIntoView();
+      } else if (state.homeScroll != null) {
+        window.scrollTo(0, state.homeScroll);
+        state.homeScroll = null;
+      } else {
+        window.scrollTo(0, 0);
+      }
     } else if (route.name === 'category') {
       renderCategory(route.cat);
       if (state.catScroll && state.catScroll.id === route.cat.id) {
@@ -285,10 +307,6 @@
             '<p class="lede">2023년부터 2026년까지의 대화 ' + fmt(TOTALS.conversations) + '건을 ' +
               fmt(TOTALS.categories) + '개 주제로 나눠, 한 대화당 한 개의 PDF로 정리했습니다. ' +
               '카테고리를 고르거나 전체 검색으로 원하는 대화를 바로 열어보세요.</p>' +
-            '<div class="hero-actions">' +
-              '<a class="btn btn-primary" href="#/master">전체 인덱스 PDF 보기 <span aria-hidden="true">→</span></a>' +
-              '<button class="btn" type="button" id="jumpCats">카테고리 둘러보기</button>' +
-            '</div>' +
             '<div class="search">' + ICON_SEARCH +
               '<input id="globalSearch" type="search" autocomplete="off" spellcheck="false" ' +
                 'placeholder="제목 · 번호 · 본문으로 ' + fmt(TOTALS.conversations) + '개 대화 검색" ' +
@@ -323,8 +341,7 @@
               '<p>원본 1,964건 중 개인사·민감정보가 포함된 47건은 제목과 본문을 모두 비공개 처리했습니다. ' +
               '나머지 ' + fmt(TOTALS.conversations) + '건은 비식별 처리 후 수록했습니다.</p></div>' +
             '<div class="info-card"><span class="info-k">보는 법</span>' +
-              '<p>카테고리에서 대화를 선택하면 이 페이지에서 PDF가 바로 열립니다. 새 탭에서 열기와 다운로드도 지원합니다. ' +
-              '<a href="' + encPath(ROOT + '/README.txt') + '" target="_blank" rel="noopener">README.txt</a></p></div>' +
+              '<p>대화를 선택하면 이 페이지 안에서 PDF가 바로 열립니다. 검색 결과도 같은 방식으로 열립니다.</p></div>' +
           '</div>' +
         '</section>' +
       '</div>';
@@ -340,14 +357,7 @@
     var results = document.getElementById('searchResults');
     var title = document.getElementById('searchTitle');
     var note = document.getElementById('searchNote');
-    var jump = document.getElementById('jumpCats');
     var LIMIT = 100;
-
-    if (jump) {
-      jump.addEventListener('click', function () {
-        catSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      });
-    }
 
     var loadTimer = null;
 
@@ -562,13 +572,6 @@
                 '<span class="chip"><b>' + fmt(s.pages) + '</b>쪽</span>' +
                 '<span class="chip">' + esc(s.firstDate) + ' ~ ' + esc(s.lastDate) + '</span>' +
               '</div>' +
-              '<div class="cat-actions">' +
-                (cat.indexFile
-                  ? '<a class="btn btn-primary" href="#/c/' + esc(cat.id) + '/index">폴더 목차 PDF 보기</a>' +
-                    '<a class="btn" href="' + encPath(catIndexRel(cat)) + '" target="_blank" rel="noopener">목차 새 탭에서 열기 ↗</a>'
-                  : '') +
-                '<a class="btn btn-ghost" href="#/master">전체 인덱스</a>' +
-              '</div>' +
             '</div>' +
           '</div>' +
         '</section>' +
@@ -637,9 +640,18 @@
     }
 
     var tokens = tokensOf(cs.q);
+    var showIndex = cat.indexFile && cs.year === 'all' &&
+      tokens.every(function (t) { return '목차 폴더 목차'.indexOf(t) !== -1; });
     list.innerHTML =
       '<div class="list-head" aria-hidden="true"><span>번호</span><span>날짜</span><span>대화 제목</span>' +
         '<span class="ta-r">규모</span><span class="ta-r">쪽</span></div>' +
+      (showIndex
+        ? '<a class="row" href="#/c/' + esc(cat.id) + '/index">' +
+          '<span class="row-seq">목차</span><span class="row-date"></span>' +
+          '<span class="row-title">폴더 목차</span>' +
+          '<span class="row-meta">대화 ' + fmt(cat.stats.count) + '개</span>' +
+          '<span class="row-pages">' + cat.index.pages + '쪽</span></a>'
+        : '') +
       shown.map(function (it) {
         var snippet = tokens.length ? snippetHtml(bodyEntry(cat, it.seq), tokens) : '';
         return '<a class="row' + (snippet ? ' has-snippet' : '') + '" href="#/v/' + esc(cat.id) + '/' + encodeURIComponent(it.seq) + '">' +
@@ -702,6 +714,175 @@
     });
   }
 
+  /* ------------------------------------------------------- PDF.js viewer */
+  /* PDFs render inside this page (canvas), including on mobile browsers
+     whose built-in viewer cannot draw PDFs in an iframe. PDF.js itself is
+     vendored under assets/pdfjs/ (pdfjs-dist 3.11.174, Apache-2.0) and
+     loaded lazily; only CMap/standard-font data comes from the pinned CDN
+     package, so no binary files are pushed. */
+
+  var PDFJS_BASE = 'assets/pdfjs/';
+  var PDFJS_CDN = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/';
+  var pdfjsPromise = null;
+  var pdfDoc = null;
+  var pdfToken = 0;
+
+  function loadPdfJs() {
+    if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+    if (!pdfjsPromise) {
+      pdfjsPromise = new Promise(function (resolve, reject) {
+        var sc = document.createElement('script');
+        sc.src = PDFJS_BASE + 'pdf.min.js';
+        sc.onload = function () {
+          window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+            PDFJS_BASE + 'pdf.worker.min.js';
+          resolve(window.pdfjsLib);
+        };
+        sc.onerror = function () { pdfjsPromise = null; reject(new Error('pdf.js load failed')); };
+        document.head.appendChild(sc);
+      });
+    }
+    return pdfjsPromise;
+  }
+
+  function destroyPdf() {
+    pdfToken++;
+    if (pdfDoc) {
+      var d = pdfDoc;
+      pdfDoc = null;
+      if (d.destroy) d.destroy();
+    }
+  }
+
+  function startPdf(url) {
+    var wrap = document.getElementById('pdfWrap');
+    var pagesEl = document.getElementById('pdfPages');
+    var status = document.getElementById('pdfStatus');
+    var pagePos = document.getElementById('pdfPagePos');
+    if (!wrap || !pagesEl || !status) return;
+    var token = ++pdfToken;
+    var zoom = 1;
+    var holders = [];
+    var observer = null;
+
+    function setStatus(html) {
+      status.innerHTML = html;
+      status.hidden = !html;
+    }
+    function fitWidth() {
+      return Math.max(240, Math.min(wrap.clientWidth - 32, 980));
+    }
+    function layout() {
+      var w = Math.round(fitWidth() * zoom);
+      holders.forEach(function (h) { h.style.width = w + 'px'; });
+    }
+    function renderPage(holder) {
+      if (holder.dataset.rendered || holder.dataset.rendering) return;
+      holder.dataset.rendering = '1';
+      var n = parseInt(holder.dataset.page, 10);
+      pdfDoc.getPage(n).then(function (page) {
+        if (token !== pdfToken) return;
+        var base = page.getViewport({ scale: 1 });
+        var cssW = holder.clientWidth || fitWidth();
+        var dpr = Math.min(window.devicePixelRatio || 1, 2);
+        var viewport = page.getViewport({ scale: (cssW / base.width) * dpr });
+        var canvas = document.createElement('canvas');
+        canvas.width = Math.floor(viewport.width);
+        canvas.height = Math.floor(viewport.height);
+        canvas.setAttribute('aria-label', n + '쪽');
+        holder.style.aspectRatio = base.width + ' / ' + base.height;
+        holder.appendChild(canvas);
+        return page.render({ canvasContext: canvas.getContext('2d'), viewport: viewport }).promise;
+      }).then(function () {
+        holder.dataset.rendered = '1';
+        delete holder.dataset.rendering;
+      }).catch(function () {
+        delete holder.dataset.rendering;
+      });
+    }
+    function watchPages() {
+      if (observer) observer.disconnect();
+      observer = new IntersectionObserver(function (entries) {
+        entries.forEach(function (en) {
+          if (en.isIntersecting) renderPage(en.target);
+        });
+      }, { root: wrap, rootMargin: '900px 0px' });
+      holders.forEach(function (h) { observer.observe(h); });
+    }
+    function updatePagePos() {
+      if (!pagePos || !holders.length) return;
+      var y = wrap.scrollTop + 80, cur = 1;
+      holders.forEach(function (h, i) {
+        if (h.offsetTop - wrap.offsetTop <= y) cur = i + 1;
+      });
+      pagePos.textContent = cur + ' / ' + holders.length + '쪽';
+    }
+    wrap.addEventListener('scroll', updatePagePos, { passive: true });
+
+    var zoomOut = document.getElementById('zoomOut');
+    var zoomIn = document.getElementById('zoomIn');
+    var zoomFit = document.getElementById('zoomFit');
+    function setZoom(z) {
+      var ratio = wrap.scrollHeight ? wrap.scrollTop / wrap.scrollHeight : 0;
+      zoom = Math.min(2.5, Math.max(0.6, z));
+      holders.forEach(function (h) {
+        delete h.dataset.rendered;
+        h.innerHTML = '';
+      });
+      layout();
+      watchPages();
+      wrap.scrollTop = ratio * wrap.scrollHeight;
+      updatePagePos();
+    }
+    if (zoomOut) zoomOut.addEventListener('click', function () { setZoom(zoom / 1.25); });
+    if (zoomIn) zoomIn.addEventListener('click', function () { setZoom(zoom * 1.25); });
+    if (zoomFit) zoomFit.addEventListener('click', function () { setZoom(1); });
+
+    setStatus('PDF 불러오는 중…');
+    loadPdfJs().then(function (pdfjs) {
+      if (token !== pdfToken) return null;
+      var task = pdfjs.getDocument({
+        url: url,
+        cMapUrl: PDFJS_CDN + 'cmaps/',
+        cMapPacked: true,
+        standardFontDataUrl: PDFJS_CDN + 'standard_fonts/'
+      });
+      task.onProgress = function (pr) {
+        if (token === pdfToken && pr.total) {
+          setStatus('PDF 불러오는 중… ' + Math.round((pr.loaded / pr.total) * 100) + '%');
+        }
+      };
+      return task.promise;
+    }).then(function (doc) {
+      if (!doc || token !== pdfToken) return;
+      pdfDoc = doc;
+      return doc.getPage(1).then(function (page1) {
+        if (token !== pdfToken) return;
+        var vp = page1.getViewport({ scale: 1 });
+        pagesEl.innerHTML = '';
+        holders = [];
+        for (var i = 1; i <= doc.numPages; i++) {
+          var h = document.createElement('div');
+          h.className = 'pdf-page';
+          h.dataset.page = String(i);
+          h.style.aspectRatio = vp.width + ' / ' + vp.height;
+          pagesEl.appendChild(h);
+          holders.push(h);
+        }
+        layout();
+        watchPages();
+        setStatus('');
+        updatePagePos();
+      });
+    }).catch(function () {
+      if (token !== pdfToken) return;
+      setStatus('PDF를 불러오지 못했습니다. ' +
+        '<button type="button" class="rbtn" id="pdfRetry">다시 시도</button>');
+      var retry = document.getElementById('pdfRetry');
+      if (retry) retry.addEventListener('click', function () { startPdf(url); });
+    });
+  }
+
   /* ----------------------------------------------------------------- reader */
 
   function readerModel(route) {
@@ -729,9 +910,9 @@
         });
       });
       return {
-        listTitle: '전체 인덱스',
+        listTitle: '전체 목록',
         listSub: 'PDF ' + entries.length + '개',
-        backHref: '#/',
+        backHref: state.readerBack || '#/',
         entries: entries,
         currentIdx: 0,
         listSearch: false,
@@ -780,7 +961,7 @@
     return {
       listTitle: cat.name,
       listSub: 'PDF ' + list.length + '개',
-      backHref: '#/c/' + cat.id,
+      backHref: state.readerBack || ('#/c/' + cat.id),
       entries: list,
       currentIdx: idx,
       listSearch: list.length > 15,
@@ -801,13 +982,12 @@
     var prev = entries[currentIdx - 1];
     var next = entries[currentIdx + 1];
     var color = cur.color || (model.cat ? model.cat.color : 'var(--accent)');
-    var pdfUrl = encPath(cur.rel) + '#view=FitH';
+    var pdfUrl = encPath(cur.rel);
     var sub = cur.item
       ? (cur.item.date + ' · 메시지 ' + fmt(cur.item.messages) + ' · ' + fmt(cur.item.chars) + '자 · ' + cur.item.pages + '쪽')
       : cur.fileLabel;
-    var fileName = cur.item ? cur.item.file : cur.rel.split('/').pop();
 
-    document.title = (cur.isMaster ? '전체 인덱스' : cur.shortTitle) + ' · ChatGPT 대화 아카이브';
+    document.title = (cur.isMaster ? '전체 목록' : cur.shortTitle) + ' · ChatGPT 대화 아카이브';
 
     var tocHtml = entries.map(function (e, i) {
       var active = i === currentIdx;
@@ -832,6 +1012,12 @@
             '</div>' +
           '</div>' +
           '<div class="rb-right">' +
+            '<span class="pager-pos" id="pdfPagePos"></span>' +
+            '<div class="pager" role="group" aria-label="확대/축소">' +
+              '<button class="rbtn icon" id="zoomOut" type="button" aria-label="축소">−</button>' +
+              '<button class="rbtn" id="zoomFit" type="button">너비 맞춤</button>' +
+              '<button class="rbtn icon" id="zoomIn" type="button" aria-label="확대">+</button>' +
+            '</div>' +
             '<div class="pager" role="group" aria-label="이전/다음 PDF">' +
               (prev
                 ? '<a class="rbtn icon" id="prevBtn" href="' + prev.href + '" title="이전: ' + esc(prev.shortTitle) + '" aria-label="이전 PDF">←</a>'
@@ -841,13 +1027,8 @@
                 ? '<a class="rbtn icon" id="nextBtn" href="' + next.href + '" title="다음: ' + esc(next.shortTitle) + '" aria-label="다음 PDF">→</a>'
                 : '<span class="rbtn icon disabled" aria-hidden="true">→</span>') +
             '</div>' +
-            '<a class="rbtn primary" href="' + encPath(cur.rel) + '" target="_blank" rel="noopener">' +
-              '<span class="hide-sm">새 탭에서 열기 ↗</span><span class="show-sm">새 탭 ↗</span></a>' +
-            '<a class="rbtn" href="' + encPath(cur.rel) + '" download="' + esc(fileName) + '">' +
-              '<span class="hide-sm">다운로드</span><span class="show-sm">저장</span></a>' +
           '</div>' +
         '</header>' +
-        '<p class="mobile-note">모바일 브라우저에서 PDF가 바로 보이지 않으면 상단의 <b>새 탭</b> 또는 <b>저장</b>을 이용하세요.</p>' +
         '<div class="reader-body">' +
           '<aside class="toc" id="toc" aria-label="PDF 목록">' +
             '<div class="toc-head">' +
@@ -861,13 +1042,15 @@
               '<div class="toc-empty" id="tocEmpty" hidden>목록에 없습니다.</div></nav>' +
           '</aside>' +
           '<div class="toc-scrim" id="tocScrim"></div>' +
-          '<main class="pdf-wrap">' +
-            '<iframe id="pdfFrame" src="' + pdfUrl + '" title="' + esc(cur.title) + ' PDF 문서"></iframe>' +
+          '<main class="pdf-wrap" id="pdfWrap">' +
+            '<div class="pdf-status" id="pdfStatus">PDF 불러오는 중…</div>' +
+            '<div class="pdf-pages" id="pdfPages"></div>' +
           '</main>' +
         '</div>' +
       '</div>';
 
     bindReader(entries);
+    startPdf(pdfUrl);
   }
 
   function bindReader(entries) {
@@ -998,7 +1181,8 @@
   document.querySelectorAll('.brand, .site-nav a[data-nav="home"]').forEach(function (a) {
     a.addEventListener('click', function (e) {
       state.homeQ = '';
-      if (parseRoute().name === 'home') {
+      state.homeScroll = null;
+      if (parseRoute().name === 'home' && !parseRoute().focus) {
         e.preventDefault();
         renderHome();
         window.scrollTo(0, 0);
