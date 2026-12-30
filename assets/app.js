@@ -1156,8 +1156,7 @@
       maxPct = Math.max(maxPct, safePct);
       setStatus('<span class="pdf-progress" role="progressbar" aria-label="PDF 불러오는 중" ' +
         'aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + maxPct + '">' +
-        '<i style="width:' + maxPct + '%"></i></span>' +
-        '<span class="pdf-progress-pct">' + maxPct + '%</span>');
+        '<i style="width:' + maxPct + '%"></i></span>');
     }
     setLoadingStatus(0);
     loadPdfJs().then(function (pdfjs) {
@@ -1174,7 +1173,7 @@
         if (pr.loaded >= pr.total) {
           setStatus('<span class="pdf-progress" role="progressbar" aria-label="PDF 불러오는 중" ' +
             'aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">' +
-            '<i style="width:100%"></i></span><span class="pdf-progress-pct">100%</span>');
+            '<i style="width:100%"></i></span>');
         } else {
           setLoadingStatus((pr.loaded / pr.total) * 100);
         }
@@ -1374,8 +1373,7 @@
           '<main class="pdf-wrap" id="pdfWrap">' +
             '<div class="pdf-status" id="pdfStatus">' +
               '<span class="pdf-progress" role="progressbar" aria-label="PDF 불러오는 중" ' +
-                'aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i style="width:0%"></i></span>' +
-              '<span class="pdf-progress-pct">0%</span></div>' +
+                'aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i style="width:0%"></i></span></div>' +
             '<div class="pdf-pages" id="pdfPages"></div>' +
           '</main>' +
         '</div>' +
