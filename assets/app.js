@@ -84,6 +84,92 @@
   ALL_DATES.sort();
   var DATE_RANGE = ALL_DATES.length ? ALL_DATES[0] + ' — ' + ALL_DATES[ALL_DATES.length - 1] : '';
 
+  /* ------------------------------------------------- body search (lazy) */
+  /* Full-text shards search/NN.json are fetched only when the user actually
+     searches (home: all 12 shards, category: that category's shard only),
+     so the first page load stays as light as before. */
+
+  var BODY = { shards: {}, loading: {}, failed: {} };
+
+  function loadShard(cat) {
+    if (BODY.shards[cat.id]) return Promise.resolve(true);
+    if (BODY.loading[cat.id]) return BODY.loading[cat.id];
+    if (BODY.failed[cat.id]) return Promise.resolve(false);
+    /* 01/02 shards are split in two: each file stays under the push size limit. */
+    var parts = (cat.id === '01' || cat.id === '02')
+      ? [cat.id + 'a', cat.id + 'b'] : [cat.id];
+    BODY.loading[cat.id] = Promise.all(parts.map(function (part) {
+        return fetch('search/' + part + '.json').then(function (r) {
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          return r.json();
+        });
+      }))
+      .then(function (datas) {
+        var map = {};
+        datas.forEach(function (data) {
+          (data.items || []).forEach(function (pair) {
+            map[pair[0]] = { text: pair[1] || '', lower: (pair[1] || '').toLowerCase() };
+          });
+        });
+        BODY.shards[cat.id] = map;
+        delete BODY.loading[cat.id];
+        return true;
+      })
+      .catch(function () {
+        delete BODY.loading[cat.id];
+        BODY.failed[cat.id] = true;
+        return false;
+      });
+    return BODY.loading[cat.id];
+  }
+
+  function bodyState() {
+    var loaded = 0, failed = 0;
+    CATS.forEach(function (c) {
+      if (BODY.shards[c.id]) loaded++;
+      else if (BODY.failed[c.id]) failed++;
+    });
+    return { loaded: loaded, failed: failed, total: CATS.length };
+  }
+
+  function bodyEntry(cat, seq) {
+    var shard = BODY.shards[cat.id];
+    return shard ? shard[seq] : null;
+  }
+
+  function countOccurrences(lower, token, cap) {
+    var n = 0, i = lower.indexOf(token);
+    while (i !== -1 && n < cap) {
+      n++;
+      i = lower.indexOf(token, i + token.length);
+    }
+    return n;
+  }
+
+  /* Snippet HTML around the earliest body match, or '' when no token hits. */
+  function snippetHtml(entry, tokens) {
+    if (!entry) return '';
+    var best = -1;
+    tokens.forEach(function (t) {
+      var i = entry.lower.indexOf(t);
+      if (i !== -1 && (best === -1 || i < best)) best = i;
+    });
+    if (best === -1) return '';
+    var start = Math.max(0, best - 70);
+    var end = Math.min(entry.text.length, best + 110);
+    return (start > 0 ? '...' : '') +
+      highlight(entry.text.slice(start, end), tokens) +
+      (end < entry.text.length ? '...' : '');
+  }
+
+  /* Body preview for title-only hits: opening lines of the conversation. */
+  function previewHtml(entry, tokens) {
+    if (!entry || !entry.text) return '';
+    var text = entry.text.replace(/^\d+\s+(사용자|ChatGPT)\s+/, '');
+    var cut = text.slice(0, 180);
+    return highlight(cut, tokens) + (text.length > 180 ? '...' : '');
+  }
+
   /* ------------------------------------------------------------------ state */
 
   function isDesktopToc() {
@@ -205,7 +291,7 @@
             '</div>' +
             '<div class="search">' + ICON_SEARCH +
               '<input id="globalSearch" type="search" autocomplete="off" spellcheck="false" ' +
-                'placeholder="제목 · 번호 · 카테고리로 ' + fmt(TOTALS.conversations) + '개 대화 검색" ' +
+                'placeholder="제목 · 번호 · 본문으로 ' + fmt(TOTALS.conversations) + '개 대화 검색" ' +
                 'aria-label="전체 대화 검색" value="' + esc(state.homeQ) + '">' +
               '<button class="search-clear" id="clearSearch" type="button" aria-label="검색어 지우기" hidden>×</button>' +
             '</div>' +
@@ -263,6 +349,25 @@
       });
     }
 
+    var loadTimer = null;
+
+    function scheduleBodyLoad(q) {
+      if (q.trim().length < 2) return;
+      var st = bodyState();
+      if (st.loaded + st.failed >= st.total) return;
+      clearTimeout(loadTimer);
+      loadTimer = setTimeout(function () {
+        if (input.value !== q || !document.body.contains(input)) return;
+        var done = 0;
+        CATS.forEach(function (cat) {
+          loadShard(cat).then(function () {
+            done++;
+            if (input.value === q && document.body.contains(input)) update();
+          });
+        });
+      }, 350);
+    }
+
     function update() {
       var q = input.value;
       state.homeQ = q;
@@ -277,18 +382,52 @@
         return;
       }
 
-      var hits = SEARCH.filter(function (e) {
-        return tokens.every(function (t) { return e.hay.indexOf(t) !== -1; });
+      scheduleBodyLoad(q);
+
+      var byKey = {};
+      var hits = [];
+      SEARCH.forEach(function (e) {
+        var titleMatch = tokens.every(function (t) { return e.hay.indexOf(t) !== -1; });
+        var entry = bodyEntry(e.cat, e.it.seq);
+        var bodyMatch = false, score = 0;
+        if (entry) {
+          bodyMatch = tokens.every(function (t) {
+            return e.hay.indexOf(t) !== -1 || entry.lower.indexOf(t) !== -1;
+          }) && tokens.some(function (t) { return entry.lower.indexOf(t) !== -1; });
+          if (bodyMatch) {
+            tokens.forEach(function (t) { score += countOccurrences(entry.lower, t, 50); });
+          }
+        }
+        if (!titleMatch && !bodyMatch) return;
+        if (titleMatch) score += 1000;
+        hits.push({ cat: e.cat, it: e.it, titleMatch: titleMatch,
+                    bodyMatch: bodyMatch, entry: entry, score: score });
       });
+      hits.sort(function (a, b) { return b.score - a.score; });
+
+      var st = bodyState();
+      var bodyPending = q.trim().length >= 2 && st.loaded + st.failed < st.total;
+      var bodyFailed = st.failed > 0 && st.loaded === 0;
 
       section.hidden = false;
       catSection.hidden = true;
       about.hidden = true;
       title.innerHTML = '검색 결과 <span class="count-badge">' + fmt(hits.length) + '</span>';
-      note.textContent = hits.length > LIMIT ? '상위 ' + LIMIT + '개만 표시합니다. 검색어를 좁혀보세요.' : '';
+      note.classList.toggle('error', bodyFailed);
+      if (bodyPending) {
+        note.textContent = '본문 검색 인덱스 불러오는 중… (' + (st.loaded + st.failed) + '/' + st.total +
+          ') · 제목 결과 먼저 표시';
+      } else if (bodyFailed) {
+        note.textContent = '본문 인덱스를 불러오지 못해 제목 검색만 표시합니다.';
+      } else if (st.failed > 0) {
+        note.textContent = '일부 카테고리(' + st.failed + '개) 본문 인덱스를 불러오지 못했습니다.';
+      } else {
+        note.textContent = hits.length > LIMIT ? '상위 ' + LIMIT + '개만 표시합니다. 검색어를 좁혀보세요.' : '';
+      }
 
       if (!hits.length) {
-        results.innerHTML = '<div class="empty"><strong>검색 결과가 없습니다</strong>' +
+        results.innerHTML = '<div class="empty"><strong>' +
+          (bodyPending ? '제목 검색 결과가 없습니다 — 본문 검색 중…' : '검색 결과가 없습니다') + '</strong>' +
           '다른 검색어로 다시 시도해 보세요. 예: ' +
           '<button type="button" class="link-btn" data-q="MIDI">MIDI</button> ' +
           '<button type="button" class="link-btn" data-q="Spring">Spring</button> ' +
@@ -298,11 +437,15 @@
 
       results.innerHTML = hits.slice(0, LIMIT).map(function (e) {
         var cat = e.cat, it = e.it;
+        var snippet = e.bodyMatch ? snippetHtml(e.entry, tokens) : previewHtml(e.entry, tokens);
+        var badge = e.bodyMatch
+          ? ' <span class="r-badge">' + (e.titleMatch ? '제목·본문' : '본문') + '</span>' : '';
         return '<a class="result" href="#/v/' + esc(cat.id) + '/' + encodeURIComponent(it.seq) + '" style="--c:' + esc(cat.color) + '">' +
-          '<span class="r-cat"><i aria-hidden="true"></i>' + esc(cat.name) + '</span>' +
-          '<span class="r-seq">' + highlight(it.seq, tokens) + '</span>' +
           '<span class="r-title">' + highlight(it.title, tokens) + '</span>' +
-          '<span class="r-meta">' + esc(it.date) + ' · ' + it.pages + '쪽 · ' + fmt(it.messages) + ' 메시지</span>' +
+          '<span class="r-loc"><i aria-hidden="true"></i>' + esc(cat.name) + ' · ' +
+            highlight(it.seq, tokens) + ' · ' + esc(it.date) + ' · ' + it.pages + '쪽 · ' +
+            fmt(it.messages) + ' 메시지' + badge + '</span>' +
+          (snippet ? '<span class="r-snippet">' + snippet + '</span>' : '') +
           '</a>';
       }).join('');
     }
@@ -384,7 +527,10 @@
       if (cs.year !== 'all' && yearOf(it.date) !== cs.year) return false;
       if (!tokens.length) return true;
       var hay = (it.seq + ' ' + it.title + ' ' + it.date).toLowerCase();
-      return tokens.every(function (t) { return hay.indexOf(t) !== -1; });
+      var entry = bodyEntry(cat, it.seq);
+      return tokens.every(function (t) {
+        return hay.indexOf(t) !== -1 || (entry && entry.lower.indexOf(t) !== -1);
+      });
     });
     return sortItems(list, cs.sort);
   }
@@ -430,7 +576,7 @@
         '<div class="toolbar">' +
           '<div class="search search-sm">' + ICON_SEARCH +
             '<input id="catSearch" type="search" autocomplete="off" spellcheck="false" ' +
-              'placeholder="이 카테고리에서 검색" aria-label="카테고리 내 검색" value="' + esc(cs.q) + '">' +
+              'placeholder="이 카테고리에서 제목·본문 검색" aria-label="카테고리 내 검색" value="' + esc(cs.q) + '">' +
           '</div>' +
           '<div class="year-chips" role="group" aria-label="연도 필터">' +
             '<button type="button" class="year-chip' + (cs.year === 'all' ? ' active' : '') + '" data-year="all">전체</button>' +
@@ -465,9 +611,14 @@
     if (!list || !info || !more) return;
 
     var filtered = all.length !== cat.items.length;
-    info.textContent = filtered
+    info.textContent = (filtered
       ? fmt(all.length) + '개 / 전체 ' + fmt(cat.items.length) + '개'
-      : '전체 ' + fmt(all.length) + '개';
+      : '전체 ' + fmt(all.length) + '개') +
+      (cs.q.trim().length >= 2 && !BODY.shards[cat.id] && !BODY.failed[cat.id]
+        ? ' · 본문 인덱스 불러오는 중…'
+        : cs.q.trim().length >= 2 && BODY.failed[cat.id]
+          ? ' · 본문 인덱스를 불러오지 못해 제목만 검색'
+          : '');
 
     if (!all.length) {
       list.innerHTML = '<div class="empty"><strong>조건에 맞는 대화가 없습니다</strong>' +
@@ -490,12 +641,14 @@
       '<div class="list-head" aria-hidden="true"><span>번호</span><span>날짜</span><span>대화 제목</span>' +
         '<span class="ta-r">규모</span><span class="ta-r">쪽</span></div>' +
       shown.map(function (it) {
-        return '<a class="row" href="#/v/' + esc(cat.id) + '/' + encodeURIComponent(it.seq) + '">' +
+        var snippet = tokens.length ? snippetHtml(bodyEntry(cat, it.seq), tokens) : '';
+        return '<a class="row' + (snippet ? ' has-snippet' : '') + '" href="#/v/' + esc(cat.id) + '/' + encodeURIComponent(it.seq) + '">' +
           '<span class="row-seq">' + highlight(it.seq, tokens) + '</span>' +
           '<span class="row-date">' + esc(it.date) + '</span>' +
           '<span class="row-title" title="' + esc(it.title) + '">' + highlight(it.title, tokens) + '</span>' +
           '<span class="row-meta">' + fmt(it.messages) + ' 메시지 · ' + fmt(it.chars) + '자</span>' +
           '<span class="row-pages">' + it.pages + '쪽</span>' +
+          (snippet ? '<span class="row-snippet"><span class="r-badge">본문</span> ' + snippet + '</span>' : '') +
           '</a>';
       }).join('');
 
@@ -517,10 +670,20 @@
     var search = document.getElementById('catSearch');
     var sort = document.getElementById('catSort');
 
+    var catLoadTimer = null;
     search.addEventListener('input', function () {
       state.cat.q = search.value;
       state.cat.limit = 100;
       paintCategoryList(cat);
+      if (search.value.trim().length >= 2 && !BODY.shards[cat.id] && !BODY.failed[cat.id]) {
+        clearTimeout(catLoadTimer);
+        var q = search.value;
+        catLoadTimer = setTimeout(function () {
+          loadShard(cat).then(function () {
+            if (state.cat.id === cat.id && document.body.contains(search)) paintCategoryList(cat);
+          });
+        }, 350);
+      }
     });
     sort.addEventListener('change', function () {
       state.cat.sort = sort.value;

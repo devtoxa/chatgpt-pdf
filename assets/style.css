@@ -432,3 +432,63 @@ mark { background: #fde68a; color: inherit; padding: 0 2px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
 }
+
+/* ---------- 본문 검색 ---------- */
+
+.section-note.error { color: #dc2626; }
+.r-badge {
+  flex: 0 0 auto; padding: 0 7px;
+  border: 2px solid #dc2626; color: #dc2626; background: #fff;
+  font-size: 14px; line-height: 1.5; white-space: nowrap;
+}
+.r-snippet {
+  flex: 1 1 100%; order: 5;
+  color: #374151; font-size: 16px; line-height: 1.55;
+}
+.row-snippet {
+  grid-column: 3 / -1;
+  color: #374151; font-size: 16px; line-height: 1.55;
+}
+.row-snippet .r-badge { display: inline-block; vertical-align: 1px; }
+
+@media (max-width: 760px) {
+  .r-snippet { order: 4; }
+  .r-cat { order: 5; }
+  .row.has-snippet {
+    grid-template-areas: "seq pages" "title title" "snippet snippet" "meta date";
+  }
+  .row-snippet { grid-area: snippet; grid-column: auto; }
+}
+
+
+/* ---------- 검색 결과: Google 느낌 ---------- */
+
+.results { border: 0; background: transparent; }
+.result {
+  display: block; padding: 18px 2px;
+  border-bottom: 1px solid #e5e7eb; color: #111;
+}
+.result:last-child { border-bottom: 0; }
+.result:hover { background: transparent; }
+.r-title {
+  display: block; font-size: 23px; line-height: 1.35; color: #2563eb;
+  white-space: normal; overflow: visible; text-overflow: clip;
+}
+.result:hover .r-title { color: #2563eb; text-decoration: underline; text-underline-offset: 3px; }
+.r-loc {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px;
+  margin-top: 3px; font-size: 15px; color: #6b7280;
+}
+.r-loc i { flex: 0 0 auto; width: 9px; height: 9px; background: var(--c, #2563eb); }
+.r-snippet {
+  display: block; margin-top: 5px;
+  color: #374151; font-size: 17px; line-height: 1.6;
+}
+mark { font-weight: 700; }
+.row.has-snippet .row-title { color: #2563eb; font-size: 20px; }
+.row.has-snippet:hover .row-title { text-decoration: underline; text-underline-offset: 3px; }
+
+@media (max-width: 760px) {
+  .result { padding: 16px 2px; }
+  .r-title { font-size: 21px; }
+}
