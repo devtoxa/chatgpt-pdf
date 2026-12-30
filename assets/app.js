@@ -1154,8 +1154,10 @@
     function setLoadingStatus(pct) {
       var safePct = Math.max(0, Math.min(99, Math.round(pct || 0)));
       maxPct = Math.max(maxPct, safePct);
-      setStatus('<span>PDF 불러오는 중… ' + maxPct + '%</span>' +
-        '<span class="pdf-progress" aria-hidden="true"><i style="width:' + maxPct + '%"></i></span>');
+      setStatus('<span class="pdf-progress" role="progressbar" aria-label="PDF 불러오는 중" ' +
+        'aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + maxPct + '">' +
+        '<i style="width:' + maxPct + '%"></i></span>' +
+        '<span class="pdf-progress-pct">' + maxPct + '%</span>');
     }
     setLoadingStatus(0);
     loadPdfJs().then(function (pdfjs) {
@@ -1170,8 +1172,9 @@
         if (token !== pdfToken || !pr.total) return;
         /* PDF.js can report loaded > total with range/gzip responses. */
         if (pr.loaded >= pr.total) {
-          setStatus('<span>PDF 여는 중…</span>' +
-            '<span class="pdf-progress" aria-hidden="true"><i style="width:100%"></i></span>');
+          setStatus('<span class="pdf-progress" role="progressbar" aria-label="PDF 불러오는 중" ' +
+            'aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">' +
+            '<i style="width:100%"></i></span><span class="pdf-progress-pct">100%</span>');
         } else {
           setLoadingStatus((pr.loaded / pr.total) * 100);
         }
@@ -1369,7 +1372,10 @@
           '</aside>' +
           '<div class="toc-scrim" id="tocScrim"></div>' +
           '<main class="pdf-wrap" id="pdfWrap">' +
-            '<div class="pdf-status" id="pdfStatus">PDF 불러오는 중…</div>' +
+            '<div class="pdf-status" id="pdfStatus">' +
+              '<span class="pdf-progress" role="progressbar" aria-label="PDF 불러오는 중" ' +
+                'aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i style="width:0%"></i></span>' +
+              '<span class="pdf-progress-pct">0%</span></div>' +
             '<div class="pdf-pages" id="pdfPages"></div>' +
           '</main>' +
         '</div>' +

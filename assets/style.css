@@ -634,3 +634,22 @@ body { padding-bottom: env(safe-area-inset-bottom); }
 @media (max-width: 760px) {
   .all-row.has-snippet .row-snippet { grid-area: snippet; grid-column: 1 / -1; }
 }
+
+
+/* PDF 로딩은 문구 없이 작은 progress bar + %만 표시 */
+.pdf-status {
+  display: flex; align-items: center; gap: 10px;
+  max-width: 520px; margin: 6px auto 12px; padding: 10px 12px;
+  font-size: 15px;
+}
+.pdf-status > span { display: block; }
+.pdf-progress {
+  flex: 1 1 auto; height: 6px; margin-top: 0;
+  background: #e5e7eb; border: 0;
+}
+.pdf-progress-pct { flex: 0 0 42px; text-align: right; color: #374151; font-size: 15px; }
+@media (max-width: 760px) {
+  .pdf-status { margin: 4px 10px 10px; padding: 9px 10px; }
+  .pdf-progress { height: 6px; }
+  .pdf-progress-pct { flex-basis: 40px; font-size: 14px; }
+}
