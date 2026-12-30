@@ -558,3 +558,10 @@ mark { background: var(--mark-bg); color: inherit; border-radius: 3px; padding: 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
 }
+@import url('https://fonts.googleapis.com/css2?family=Poor+Story&display=swap');
+*{font-family:'Poor Story',sans-serif!important;border-radius:0!important;box-shadow:none!important}
+body{background:#fff!important;color:#111!important}
+a{color:#2563eb}
+.card,.panel,article,section{border:2px solid #111!important;margin:24px 0!important;padding:24px!important}
+button,input,select{font-family:'Poor Story',sans-serif!important;border:2px solid #111!important;background:#fff!important}
+@media(max-width:760px){.wrap{padding:0 16px!important}h1{font-size:32px!important}}
