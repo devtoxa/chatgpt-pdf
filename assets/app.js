@@ -307,12 +307,14 @@
             '<p class="lede">2023년부터 2026년까지의 대화 ' + fmt(TOTALS.conversations) + '건을 ' +
               fmt(TOTALS.categories) + '개 주제로 나눠, 한 대화당 한 개의 PDF로 정리했습니다. ' +
               '카테고리를 고르거나 전체 검색으로 원하는 대화를 바로 열어보세요.</p>' +
-            '<div class="search">' + ICON_SEARCH +
-              '<input id="globalSearch" type="search" autocomplete="off" spellcheck="false" ' +
+            '<form class="search" id="homeSearchForm" role="search">' + ICON_SEARCH +
+              '<input id="globalSearch" type="search" inputmode="search" enterkeyhint="search" ' +
+                'autocomplete="off" spellcheck="false" ' +
                 'placeholder="제목 · 번호 · 본문으로 ' + fmt(TOTALS.conversations) + '개 대화 검색" ' +
                 'aria-label="전체 대화 검색" value="' + esc(state.homeQ) + '">' +
               '<button class="search-clear" id="clearSearch" type="button" aria-label="검색어 지우기" hidden>×</button>' +
-            '</div>' +
+              '<button class="search-submit" type="submit">검색</button>' +
+            '</form>' +
           '</div>' +
           '<div class="hero-stats">' + statTiles() + '</div>' +
         '</section>' +
@@ -359,30 +361,24 @@
     var note = document.getElementById('searchNote');
     var LIMIT = 100;
 
-    var loadTimer = null;
+    var submittedQ = state.homeQ || '';
 
-    function scheduleBodyLoad(q) {
+    function loadBody(q) {
       if (q.trim().length < 2) return;
       var st = bodyState();
       if (st.loaded + st.failed >= st.total) return;
-      clearTimeout(loadTimer);
-      loadTimer = setTimeout(function () {
-        if (input.value !== q || !document.body.contains(input)) return;
-        var done = 0;
-        CATS.forEach(function (cat) {
-          loadShard(cat).then(function () {
-            done++;
-            if (input.value === q && document.body.contains(input)) update();
-          });
+      CATS.forEach(function (cat) {
+        loadShard(cat).then(function () {
+          if (submittedQ === q && document.body.contains(input)) update(false);
         });
-      }, 350);
+      });
     }
 
-    function update() {
-      var q = input.value;
+    function update(scroll) {
+      var q = submittedQ;
       state.homeQ = q;
       var tokens = tokensOf(q);
-      clearBtn.hidden = !q;
+      clearBtn.hidden = !input.value;
 
       if (!tokens.length) {
         section.hidden = true;
@@ -392,7 +388,7 @@
         return;
       }
 
-      scheduleBodyLoad(q);
+      loadBody(q);
 
       var byKey = {};
       var hits = [];
@@ -422,6 +418,9 @@
       section.hidden = false;
       catSection.hidden = true;
       about.hidden = true;
+      if (scroll) {
+        setTimeout(function () { section.scrollIntoView({ block: 'start' }); }, 0);
+      }
       title.innerHTML = '검색 결과 <span class="count-badge">' + fmt(hits.length) + '</span>';
       note.classList.toggle('error', bodyFailed);
       if (bodyPending) {
@@ -460,21 +459,60 @@
       }).join('');
     }
 
-    input.addEventListener('input', update);
+    input.addEventListener('input', function () {
+      clearBtn.hidden = !input.value;
+    });
+    bindSearchForm(document.getElementById('homeSearchForm'), input, function () {
+      submittedQ = input.value;
+      update(true);
+    });
     clearBtn.addEventListener('click', function () {
       input.value = '';
+      submittedQ = '';
       state.homeQ = '';
-      update();
+      update(false);
       input.focus();
     });
     results.addEventListener('click', function (e) {
       var b = e.target.closest('.link-btn');
       if (!b) return;
       input.value = b.dataset.q;
-      update();
-      input.focus();
+      submittedQ = b.dataset.q;
+      update(true);
     });
-    update();
+    update(false);
+  }
+
+  /* --------------------------------------------------- submit-only search */
+  /* Typing never searches or fetches the body index: only Enter or the
+     검색 button (form submit) runs a search, on PC and mobile alike. */
+
+  function isMobileSearch() {
+    return window.matchMedia('(pointer: coarse)').matches || window.innerWidth <= 760;
+  }
+
+  function bindSearchForm(form, input, onSubmit) {
+    var composing = false;
+    input.addEventListener('compositionstart', function () { composing = true; });
+    input.addEventListener('compositionend', function () { composing = false; });
+    input.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && (composing || e.isComposing || e.keyCode === 229)) {
+        e.preventDefault();
+      }
+    });
+    input.addEventListener('focus', function () {
+      if (isMobileSearch()) {
+        setTimeout(function () {
+          form.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        }, 300);
+      }
+    });
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      if (composing) return;
+      onSubmit();
+      if (isMobileSearch()) input.blur();
+    });
   }
 
   /* --------------------------------------------------------------- category */
@@ -577,10 +615,12 @@
         '</section>' +
 
         '<div class="toolbar">' +
-          '<div class="search search-sm">' + ICON_SEARCH +
-            '<input id="catSearch" type="search" autocomplete="off" spellcheck="false" ' +
+          '<form class="search search-sm" id="catSearchForm" role="search">' + ICON_SEARCH +
+            '<input id="catSearch" type="search" inputmode="search" enterkeyhint="search" ' +
+              'autocomplete="off" spellcheck="false" ' +
               'placeholder="이 카테고리에서 제목·본문 검색" aria-label="카테고리 내 검색" value="' + esc(cs.q) + '">' +
-          '</div>' +
+            '<button class="search-submit" type="submit">검색</button>' +
+          '</form>' +
           '<div class="year-chips" role="group" aria-label="연도 필터">' +
             '<button type="button" class="year-chip' + (cs.year === 'all' ? ' active' : '') + '" data-year="all">전체</button>' +
             years.map(function (y) {
@@ -682,19 +722,16 @@
     var search = document.getElementById('catSearch');
     var sort = document.getElementById('catSort');
 
-    var catLoadTimer = null;
-    search.addEventListener('input', function () {
+    bindSearchForm(document.getElementById('catSearchForm'), search, function () {
       state.cat.q = search.value;
       state.cat.limit = 100;
       paintCategoryList(cat);
+      var list = document.getElementById('catList');
+      if (list) list.scrollIntoView({ block: 'start' });
       if (search.value.trim().length >= 2 && !BODY.shards[cat.id] && !BODY.failed[cat.id]) {
-        clearTimeout(catLoadTimer);
-        var q = search.value;
-        catLoadTimer = setTimeout(function () {
-          loadShard(cat).then(function () {
-            if (state.cat.id === cat.id && document.body.contains(search)) paintCategoryList(cat);
-          });
-        }, 350);
+        loadShard(cat).then(function () {
+          if (state.cat.id === cat.id && document.body.contains(search)) paintCategoryList(cat);
+        });
       }
     });
     sort.addEventListener('change', function () {
@@ -1036,7 +1073,9 @@
               '<button class="rbtn icon toc-close" id="tocClose" type="button" aria-label="목록 닫기">×</button>' +
             '</div>' +
             (model.listSearch
-              ? '<div class="toc-search"><input id="tocSearch" type="search" placeholder="목록에서 검색" aria-label="목록 검색" autocomplete="off"></div>'
+              ? '<form class="toc-search" id="tocSearchForm" role="search">' +
+                '<input id="tocSearch" type="search" inputmode="search" enterkeyhint="search" placeholder="목록에서 검색" aria-label="목록 검색" autocomplete="off">' +
+                '<button class="search-submit" type="submit">검색</button></form>'
               : '') +
             '<nav class="toc-list" id="tocList">' + tocHtml +
               '<div class="toc-empty" id="tocEmpty" hidden>목록에 없습니다.</div></nav>' +
@@ -1087,7 +1126,7 @@
 
     var tocSearch = document.getElementById('tocSearch');
     if (tocSearch && tocList) {
-      tocSearch.addEventListener('input', function () {
+      bindSearchForm(document.getElementById('tocSearchForm'), tocSearch, function () {
         var tokens = tokensOf(tocSearch.value);
         var visible = 0;
         tocList.querySelectorAll('.toc-item').forEach(function (a) {
