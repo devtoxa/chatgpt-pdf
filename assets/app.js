@@ -1138,9 +1138,14 @@
     var holders = [];
     var observer = null;
 
-    function setStatus(html) {
+    var firstPageRendered = false;
+    function setStatus(html, isError) {
       status.innerHTML = html;
       status.hidden = !html;
+      status.classList.toggle('is-error', !!isError);
+    }
+    function hideProgress() {
+      if (token === pdfToken) setStatus('');
     }
     function fitWidth() {
       return Math.max(240, Math.min(wrap.clientWidth - 32, 980));
@@ -1169,8 +1174,13 @@
       }).then(function () {
         holder.dataset.rendered = '1';
         delete holder.dataset.rendering;
+        if (n === 1 && !firstPageRendered) {
+          firstPageRendered = true;
+          hideProgress();
+        }
       }).catch(function () {
         delete holder.dataset.rendering;
+        if (n === 1 && !firstPageRendered) hideProgress();
       });
     }
     function watchPages() {
@@ -1212,14 +1222,16 @@
     if (zoomFit) zoomFit.addEventListener('click', function () { setZoom(1); });
 
     var maxPct = 0;
-    function setLoadingStatus(pct) {
-      var safePct = Math.max(0, Math.min(99, Math.round(pct || 0)));
+    function setLoadingStatus(pct, indeterminate) {
+      if (firstPageRendered) return;
+      var safePct = Math.max(0, Math.min(100, Math.round(pct || 0)));
       maxPct = Math.max(maxPct, safePct);
-      setStatus('<span class="pdf-progress" role="progressbar" aria-label="PDF 불러오는 중" ' +
-        'aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + maxPct + '">' +
-        '<i style="width:' + maxPct + '%"></i></span>');
+      setStatus('<span class="pdf-progress' + (indeterminate ? ' indeterminate' : '') +
+        '" role="progressbar" aria-label="PDF 불러오는 중" aria-valuemin="0" aria-valuemax="100"' +
+        (indeterminate ? '' : ' aria-valuenow="' + maxPct + '"') + '>' +
+        '<i style="width:' + (indeterminate ? 35 : maxPct) + '%"></i></span>');
     }
-    setLoadingStatus(0);
+    setLoadingStatus(0, true);
     loadPdfJs().then(function (pdfjs) {
       if (token !== pdfToken) return null;
       var task = pdfjs.getDocument({
@@ -1229,15 +1241,13 @@
         standardFontDataUrl: PDFJS_CDN + 'standard_fonts/'
       });
       task.onProgress = function (pr) {
-        if (token !== pdfToken || !pr.total) return;
-        /* PDF.js can report loaded > total with range/gzip responses. */
-        if (pr.loaded >= pr.total) {
-          setStatus('<span class="pdf-progress" role="progressbar" aria-label="PDF 불러오는 중" ' +
-            'aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">' +
-            '<i style="width:100%"></i></span>');
-        } else {
-          setLoadingStatus((pr.loaded / pr.total) * 100);
+        if (token !== pdfToken) return;
+        if (!pr.total) {
+          setLoadingStatus(maxPct, true);
+          return;
         }
+        /* PDF.js can report loaded > total with range/gzip responses. */
+        setLoadingStatus(Math.min(100, (pr.loaded / pr.total) * 100), false);
       };
       return task.promise;
     }).then(function (doc) {
@@ -1257,14 +1267,14 @@
           holders.push(h);
         }
         layout();
+        setLoadingStatus(100, false);
         watchPages();
-        setStatus('');
         updatePagePos();
       });
     }).catch(function () {
       if (token !== pdfToken) return;
       setStatus('PDF를 불러오지 못했습니다. ' +
-        '<button type="button" class="rbtn" id="pdfRetry">다시 시도</button>');
+        '<button type="button" class="rbtn" id="pdfRetry">다시 시도</button>', true);
       var retry = document.getElementById('pdfRetry');
       if (retry) retry.addEventListener('click', function () { startPdf(url); });
     });
@@ -1433,8 +1443,8 @@
           '<div class="toc-scrim" id="tocScrim"></div>' +
           '<main class="pdf-wrap" id="pdfWrap">' +
             '<div class="pdf-status" id="pdfStatus">' +
-              '<span class="pdf-progress" role="progressbar" aria-label="PDF 불러오는 중" ' +
-                'aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i style="width:0%"></i></span></div>' +
+              '<span class="pdf-progress indeterminate" role="progressbar" aria-label="PDF 불러오는 중" ' +
+                'aria-valuemin="0" aria-valuemax="100"><i style="width:35%"></i></span></div>' +
             '<div class="pdf-pages" id="pdfPages"></div>' +
           '</main>' +
         '</div>' +
