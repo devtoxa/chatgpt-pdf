@@ -182,6 +182,8 @@
     readerBack: '#/',
     cat: { id: null, q: '', year: 'all', sort: 'seq-asc', limit: 100 },
     catScroll: null,
+    all: { q: '', cat: 'all', sort: 'date-desc', limit: 100 },
+    allScroll: null,
     tocOpen: isDesktopToc()
   };
   var lastView = { name: null, catId: null };
@@ -193,6 +195,7 @@
     var parts = raw.split('/').filter(Boolean).map(function (p) {
       try { return decodeURIComponent(p); } catch (e) { return p; }
     });
+    if (parts[0] === 'all') return { name: 'all' };
     if (parts[0] === 'master') return { name: 'reader', kind: 'master' };
     if (parts[0] === 'categories') return { name: 'home', focus: 'categories' };
     if (parts[0] === 'v' && CAT_MAP.has(parts[1]) && parts[2]) {
@@ -212,7 +215,7 @@
   function updateNav(route) {
     var tab = route.name === 'home' ? (route.focus === 'categories' ? 'categories' : 'home')
       : route.name === 'category' ? 'categories'
-      : route.kind === 'master' ? 'master' : 'categories';
+      : route.name === 'all' || route.kind === 'master' ? 'master' : 'categories';
     document.querySelectorAll('.site-nav a').forEach(function (a) {
       var on = a.dataset.nav === tab;
       a.classList.toggle('active', on);
@@ -230,9 +233,13 @@
     if (lastView.name === 'home' && route.name !== 'home') {
       state.homeScroll = window.scrollY;
     }
+    if (lastView.name === 'all' && route.name === 'reader') {
+      state.allScroll = window.scrollY;
+    }
     if (route.name === 'reader' && lastView.name !== 'reader') {
       state.readerBack = lastView.name === 'category' && lastView.catId
-        ? '#/c/' + lastView.catId : '#/';
+        ? '#/c/' + lastView.catId
+        : lastView.name === 'all' ? '#/all' : '#/';
     }
     if (route.name !== 'reader') destroyPdf();
 
@@ -247,6 +254,14 @@
       } else if (state.homeScroll != null) {
         window.scrollTo(0, state.homeScroll);
         state.homeScroll = null;
+      } else {
+        window.scrollTo(0, 0);
+      }
+    } else if (route.name === 'all') {
+      renderAll();
+      if (state.allScroll != null) {
+        window.scrollTo(0, state.allScroll);
+        state.allScroll = null;
       } else {
         window.scrollTo(0, 0);
       }
@@ -514,6 +529,266 @@
       if (isMobileSearch()) input.blur();
     });
   }
+
+  /* ------------------------------------------------------------- all list */
+  /* 전체 목록 is an HTML list (not the master PDF itself): every index and
+     conversation can be searched here, then opened in the internal viewer. */
+
+  function allIndexEntries() {
+    var entries = [{
+      type: 'index', cat: null, href: '#/master', seq: 'INDEX',
+      title: '전체 인덱스 & 개인정보 보호 리포트', date: '목차',
+      meta: '전체 ' + fmt(TOTALS.conversations) + '개 대화', pages: DATA.masterIndex.pages,
+      hay: ('index 전체 인덱스 목차 개인정보 보호 리포트 ' + DATA.masterIndex.file).toLowerCase()
+    }];
+    CATS.forEach(function (cat) {
+      entries.push({
+        type: 'index', cat: cat, href: '#/c/' + cat.id + '/index', seq: cat.id,
+        title: cat.name + ' 목차', date: '목차',
+        meta: '대화 ' + fmt(cat.stats.count) + '개', pages: cat.index.pages,
+        hay: (cat.id + ' ' + cat.name + ' 목차 폴더 목차 ' + cat.indexFile).toLowerCase()
+      });
+    });
+    return entries;
+  }
+
+  function renderAll() {
+    document.title = '전체 목록 · ChatGPT 대화 아카이브';
+    var as = state.all;
+    app.innerHTML =
+      '<div class="wrap all-page">' +
+        '<section class="all-head">' +
+          '<p class="eyebrow">Archive · All</p>' +
+          '<h1>전체 목록</h1>' +
+          '<p>전체 인덱스, 카테고리 목차, 개별 대화 ' + fmt(TOTALS.conversations) +
+            '개를 한곳에서 찾고 바로 열 수 있습니다.</p>' +
+        '</section>' +
+        '<div class="all-toolbar">' +
+          '<form class="search all-search" id="allSearchForm" role="search">' + ICON_SEARCH +
+            '<input id="allSearch" type="search" inputmode="search" enterkeyhint="search" ' +
+              'autocomplete="off" spellcheck="false" ' +
+              'placeholder="제목 · 번호 · 카테고리 · 본문 검색" aria-label="전체 목록 검색" value="' + esc(as.q) + '">' +
+            '<button class="search-clear" id="clearAllSearch" type="button" aria-label="검색어 지우기"' +
+              (as.q ? '' : ' hidden') + '>×</button>' +
+            '<button class="search-submit" type="submit">검색</button>' +
+          '</form>' +
+          '<div class="all-filters">' +
+            '<label class="select-wrap"><span class="sr-only">카테고리</span>' +
+              '<select id="allCat" class="select" aria-label="카테고리 필터">' +
+                '<option value="all"' + (as.cat === 'all' ? ' selected' : '') + '>전체 카테고리</option>' +
+                '<option value="index"' + (as.cat === 'index' ? ' selected' : '') + '>인덱스·목차만</option>' +
+                CATS.map(function (cat) {
+                  return '<option value="' + esc(cat.id) + '"' +
+                    (as.cat === cat.id ? ' selected' : '') + '>' +
+                    esc(cat.id + ' ' + cat.name) + '</option>';
+                }).join('') +
+              '</select></label>' +
+            '<label class="select-wrap"><span class="sr-only">정렬</span>' +
+              '<select id="allSort" class="select" aria-label="정렬">' +
+                '<option value="date-desc"' + (as.sort === 'date-desc' ? ' selected' : '') + '>최신순</option>' +
+                '<option value="date-asc"' + (as.sort === 'date-asc' ? ' selected' : '') + '>오래된순</option>' +
+                '<option value="category"' + (as.sort === 'category' ? ' selected' : '') + '>카테고리순</option>' +
+                '<option value="title"' + (as.sort === 'title' ? ' selected' : '') + '>제목순</option>' +
+              '</select></label>' +
+          '</div>' +
+          '<span class="toolbar-info all-info" id="allInfo"></span>' +
+        '</div>' +
+        '<div class="list all-list" id="allList"></div>' +
+        '<div class="more-wrap" id="allMore"></div>' +
+      '</div>';
+    bindAll();
+    paintAllList();
+  }
+
+  function sortAllConversations(list, sort) {
+    var arr = list.slice();
+    if (sort === 'date-asc') {
+      arr.sort(function (a, b) {
+        return String(a.it.date).localeCompare(String(b.it.date)) ||
+          a.cat.id.localeCompare(b.cat.id) || seqNum(a.it) - seqNum(b.it);
+      });
+    } else if (sort === 'category') {
+      arr.sort(function (a, b) {
+        return a.cat.id.localeCompare(b.cat.id) || seqNum(a.it) - seqNum(b.it);
+      });
+    } else if (sort === 'title') {
+      arr.sort(function (a, b) {
+        return String(a.it.title).localeCompare(String(b.it.title), 'ko');
+      });
+    } else {
+      arr.sort(function (a, b) {
+        return String(b.it.date).localeCompare(String(a.it.date)) ||
+          a.cat.id.localeCompare(b.cat.id) || seqNum(a.it) - seqNum(b.it);
+      });
+    }
+    return arr;
+  }
+
+  function loadAllBody() {
+    var as = state.all;
+    if (as.q.trim().length < 2 || as.cat === 'index') return;
+    var cats = as.cat === 'all' ? CATS : [CAT_MAP.get(as.cat)].filter(Boolean);
+    cats.forEach(function (cat) {
+      if (BODY.shards[cat.id] || BODY.failed[cat.id]) return;
+      loadShard(cat).then(function () {
+        if (document.getElementById('allList')) paintAllList();
+      });
+    });
+  }
+
+  function paintAllList() {
+    var as = state.all;
+    var list = document.getElementById('allList');
+    var info = document.getElementById('allInfo');
+    var more = document.getElementById('allMore');
+    if (!list || !info || !more) return;
+
+    var tokens = tokensOf(as.q);
+    var searching = tokens.length > 0;
+    var entries = [];
+
+    allIndexEntries().forEach(function (e) {
+      if (as.cat !== 'all' && as.cat !== 'index' && (!e.cat || e.cat.id !== as.cat)) return;
+      if (searching && !tokens.every(function (t) { return e.hay.indexOf(t) !== -1; })) return;
+      entries.push({ type: 'index', index: e, score: searching ? 900 : 0 });
+    });
+
+    if (as.cat !== 'index') {
+      var conversations = [];
+      SEARCH.forEach(function (e) {
+        if (as.cat !== 'all' && e.cat.id !== as.cat) return;
+        if (!searching) {
+          conversations.push({ type: 'item', cat: e.cat, it: e.it, score: 0 });
+          return;
+        }
+        var titleMatch = tokens.every(function (t) { return e.hay.indexOf(t) !== -1; });
+        var entry = bodyEntry(e.cat, e.it.seq);
+        var bodyMatch = false, score = titleMatch ? 1000 : 0;
+        if (entry) {
+          bodyMatch = tokens.every(function (t) {
+            return e.hay.indexOf(t) !== -1 || entry.lower.indexOf(t) !== -1;
+          }) && tokens.some(function (t) { return entry.lower.indexOf(t) !== -1; });
+          if (bodyMatch) {
+            tokens.forEach(function (t) { score += countOccurrences(entry.lower, t, 50); });
+          }
+        }
+        if (titleMatch || bodyMatch) {
+          conversations.push({
+            type: 'item', cat: e.cat, it: e.it, entry: entry,
+            bodyMatch: bodyMatch, score: score
+          });
+        }
+      });
+      conversations = searching
+        ? conversations.sort(function (a, b) { return b.score - a.score; })
+        : sortAllConversations(conversations, as.sort);
+      entries = searching
+        ? entries.concat(conversations).sort(function (a, b) { return b.score - a.score; })
+        : entries.concat(conversations);
+    }
+
+    var shown = entries.slice(0, as.limit);
+    var st = bodyState();
+    var bodyPending = searching && as.q.trim().length >= 2 && as.cat !== 'index' &&
+      (as.cat === 'all'
+        ? st.loaded + st.failed < st.total
+        : !BODY.shards[as.cat] && !BODY.failed[as.cat]);
+    info.textContent = fmt(entries.length) + '개' +
+      (searching ? ' 검색 결과' : '') +
+      (bodyPending ? ' · 본문 인덱스 불러오는 중…' : '');
+
+    if (!entries.length) {
+      list.innerHTML = '<div class="empty"><strong>' +
+        (bodyPending ? '제목 검색 결과가 없습니다 — 본문 검색 중…' : '조건에 맞는 항목이 없습니다') +
+        '</strong>검색어나 카테고리를 바꿔보세요.</div>';
+      more.innerHTML = '';
+      return;
+    }
+
+    list.innerHTML =
+      '<div class="list-head all-list-head" aria-hidden="true"><span>번호</span><span>날짜</span>' +
+        '<span>제목</span><span class="ta-r">규모</span><span class="ta-r">쪽</span></div>' +
+      shown.map(function (e) {
+        if (e.type === 'index') {
+          var ix = e.index;
+          return '<a class="row all-row all-index-row" href="' + ix.href + '"' +
+            (ix.cat ? ' style="--c:' + esc(ix.cat.color) + '"' : '') + '>' +
+            '<span class="row-seq">' + highlight(ix.seq, tokens) + '</span>' +
+            '<span class="row-date">' + esc(ix.date) + '</span>' +
+            '<span class="row-title">' + highlight(ix.title, tokens) +
+              '<small>' + esc(ix.cat ? ix.cat.name : '전체 인덱스') + '</small></span>' +
+            '<span class="row-meta">' + esc(ix.meta) + '</span>' +
+            '<span class="row-pages">' + ix.pages + '쪽</span></a>';
+        }
+        var snippet = searching
+          ? (e.bodyMatch ? snippetHtml(e.entry, tokens) : previewHtml(e.entry, tokens)) : '';
+        return '<a class="row all-row' + (snippet ? ' has-snippet' : '') + '" href="#/v/' +
+          esc(e.cat.id) + '/' + encodeURIComponent(e.it.seq) +
+          '" style="--c:' + esc(e.cat.color) + '">' +
+          '<span class="row-seq">' + highlight(e.it.seq, tokens) + '</span>' +
+          '<span class="row-date">' + esc(e.it.date) + '</span>' +
+          '<span class="row-title" title="' + esc(e.it.title) + '">' +
+            highlight(e.it.title, tokens) + '<small>' + esc(e.cat.name) + '</small></span>' +
+          '<span class="row-meta">' + fmt(e.it.messages) + ' 메시지 · ' + fmt(e.it.chars) + '자</span>' +
+          '<span class="row-pages">' + e.it.pages + '쪽</span>' +
+          (snippet ? '<span class="row-snippet">' +
+            (e.bodyMatch ? '<span class="r-badge">본문</span> ' : '') + snippet + '</span>' : '') +
+          '</a>';
+      }).join('');
+
+    if (entries.length > shown.length) {
+      more.innerHTML = '<button type="button" class="btn btn-more" id="allMoreBtn">더 보기 <span>(' +
+        fmt(shown.length) + ' / ' + fmt(entries.length) + ')</span></button>';
+      document.getElementById('allMoreBtn').addEventListener('click', function () {
+        state.all.limit += 100;
+        paintAllList();
+        var nb = document.getElementById('allMoreBtn');
+        if (nb) nb.focus();
+      });
+    } else {
+      more.innerHTML = '';
+    }
+  }
+
+  function bindAll() {
+    var input = document.getElementById('allSearch');
+    var clearBtn = document.getElementById('clearAllSearch');
+    var catSelect = document.getElementById('allCat');
+    var sortSelect = document.getElementById('allSort');
+
+    input.addEventListener('input', function () {
+      clearBtn.hidden = !input.value;
+    });
+    bindSearchForm(document.getElementById('allSearchForm'), input, function () {
+      state.all.q = input.value;
+      state.all.limit = 100;
+      paintAllList();
+      loadAllBody();
+      var list = document.getElementById('allList');
+      if (list) list.scrollIntoView({ block: 'start' });
+    });
+    clearBtn.addEventListener('click', function () {
+      input.value = '';
+      clearBtn.hidden = true;
+      state.all.q = '';
+      state.all.limit = 100;
+      paintAllList();
+      input.focus();
+    });
+    catSelect.addEventListener('change', function () {
+      state.all.cat = catSelect.value;
+      state.all.limit = 100;
+      paintAllList();
+      loadAllBody();
+    });
+    sortSelect.addEventListener('change', function () {
+      state.all.sort = sortSelect.value;
+      state.all.limit = 100;
+      paintAllList();
+    });
+    loadAllBody();
+  }
+
 
   /* --------------------------------------------------------------- category */
 
@@ -875,7 +1150,14 @@
     if (zoomIn) zoomIn.addEventListener('click', function () { setZoom(zoom * 1.25); });
     if (zoomFit) zoomFit.addEventListener('click', function () { setZoom(1); });
 
-    setStatus('PDF 불러오는 중…');
+    var maxPct = 0;
+    function setLoadingStatus(pct) {
+      var safePct = Math.max(0, Math.min(99, Math.round(pct || 0)));
+      maxPct = Math.max(maxPct, safePct);
+      setStatus('<span>PDF 불러오는 중… ' + maxPct + '%</span>' +
+        '<span class="pdf-progress" aria-hidden="true"><i style="width:' + maxPct + '%"></i></span>');
+    }
+    setLoadingStatus(0);
     loadPdfJs().then(function (pdfjs) {
       if (token !== pdfToken) return null;
       var task = pdfjs.getDocument({
@@ -885,8 +1167,13 @@
         standardFontDataUrl: PDFJS_CDN + 'standard_fonts/'
       });
       task.onProgress = function (pr) {
-        if (token === pdfToken && pr.total) {
-          setStatus('PDF 불러오는 중… ' + Math.round((pr.loaded / pr.total) * 100) + '%');
+        if (token !== pdfToken || !pr.total) return;
+        /* PDF.js can report loaded > total with range/gzip responses. */
+        if (pr.loaded >= pr.total) {
+          setStatus('<span>PDF 여는 중…</span>' +
+            '<span class="pdf-progress" aria-hidden="true"><i style="width:100%"></i></span>');
+        } else {
+          setLoadingStatus((pr.loaded / pr.total) * 100);
         }
       };
       return task.promise;
@@ -952,7 +1239,7 @@
         backHref: state.readerBack || '#/',
         entries: entries,
         currentIdx: 0,
-        listSearch: false,
+        listSearch: true,
         cat: null
       };
     }

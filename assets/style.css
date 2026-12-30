@@ -550,3 +550,87 @@ body { padding-bottom: env(safe-area-inset-bottom); }
   .search-submit { min-height: 48px; padding: 0 16px; }
   .search-clear { width: 36px; height: 36px; }
 }
+
+/* ---------- 전체 목록 ---------- */
+
+.all-page { padding-bottom: 8px; }
+.all-head { padding: 28px 0 4px; }
+.all-head h1 { margin: 0 0 8px; font-size: 40px; line-height: 1.2; font-weight: 400; }
+.all-head p { margin: 0; max-width: 72ch; color: #374151; font-size: 18px; line-height: 1.6; }
+.all-toolbar {
+  position: sticky; top: 0; z-index: 30;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px;
+  margin: 22px 0 14px; padding: 12px 0;
+  background: rgba(255, 255, 255, 0.96); border-bottom: 2px solid #111;
+}
+.all-search { flex: 1 1 420px; max-width: 680px; margin-top: 0; }
+.all-filters { display: flex; flex-wrap: wrap; gap: 10px; }
+.all-filters .select { max-width: 260px; }
+.all-info { margin-left: auto; }
+.all-list { scroll-margin-top: 92px; }
+.all-row { grid-template-columns: 92px 104px minmax(0, 1fr) 172px 52px; }
+.all-row .row-title small {
+  display: block; margin-top: 1px; color: #6b7280; font-size: 14px; line-height: 1.35;
+}
+.all-index-row { background: #f8fafc; }
+.all-index-row .row-seq { color: #dc2626; }
+.all-row.has-snippet .row-snippet { grid-column: 3 / -1; }
+
+.pdf-status > span { display: block; }
+.pdf-progress {
+  height: 10px; margin-top: 12px; overflow: hidden;
+  background: #e5e7eb; border: 1px solid #d1d5db;
+}
+.pdf-progress i { display: block; height: 100%; background: #2563eb; transition: width 160ms ease; }
+
+@media (max-width: 920px) {
+  .all-search { flex-basis: 100%; max-width: none; }
+  .all-filters { flex: 1 1 auto; }
+  .all-info { margin-left: 0; }
+}
+
+@media (max-width: 760px) {
+  .all-head { padding-top: 20px; }
+  .all-head h1 { font-size: 34px; }
+  .all-head p { font-size: 17px; }
+  .all-toolbar { top: 0; gap: 10px; padding: 10px 0; }
+  .all-search { height: 56px; }
+  .all-filters { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); width: 100%; }
+  .all-filters .select-wrap, .all-filters .select { width: 100%; max-width: none; }
+  .all-filters .select { height: 48px; font-size: 16px; }
+  .all-info { width: 100%; white-space: normal; }
+  .all-list { scroll-margin-top: 132px; }
+  .all-list-head { display: none; }
+  .all-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "seq pages" "title title" "meta date";
+    gap: 4px 10px; padding: 14px 16px;
+  }
+  .all-row.has-snippet {
+    grid-template-areas: "seq pages" "title title" "snippet snippet" "meta date";
+  }
+  .all-row .row-title { white-space: normal; line-height: 1.45; }
+  .all-row .row-snippet { grid-area: snippet; grid-column: auto; }
+  .pdf-status { margin-inline: 10px; padding: 14px; font-size: 17px; }
+}
+
+@media (max-width: 430px) {
+  .all-filters { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); }
+  .all-filters .select { padding-left: 10px; padding-right: 26px; font-size: 15px; }
+  .all-list { scroll-margin-top: 132px; }
+  .site-nav { scrollbar-width: none; }
+  .site-nav::-webkit-scrollbar { display: none; }
+}
+
+@media (max-width: 760px) {
+  .all-row .row-seq { grid-area: seq; }
+  .all-row .row-pages { grid-area: pages; }
+  .all-row .row-title { grid-area: title; }
+  .all-row .row-meta { grid-area: meta; }
+  .all-row .row-date { grid-area: date; }
+  .all-row .row-snippet { grid-area: snippet; }
+}
+
+@media (max-width: 760px) {
+  .all-row.has-snippet .row-snippet { grid-area: snippet; grid-column: 1 / -1; }
+}
