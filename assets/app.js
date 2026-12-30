@@ -180,9 +180,9 @@
     homeQ: '',
     homeScroll: null,
     readerBack: '#/',
-    cat: { id: null, q: '', year: 'all', sort: 'seq-asc', limit: 100 },
+    cat: { id: null, q: '', year: 'all', sort: 'seq-asc', page: 1, pageSize: 50 },
     catScroll: null,
-    all: { q: '', cat: 'all', sort: 'date-desc', limit: 100 },
+    all: { q: '', cat: 'all', sort: 'date-desc', page: 1, pageSize: 50 },
     allScroll: null,
     tocOpen: isDesktopToc()
   };
@@ -530,6 +530,83 @@
     });
   }
 
+  /* ------------------------------------------------------------ pagination */
+  /* Lists are paged; the PDF viewer itself stays one continuous scroll. */
+
+  function pageWindow(page, totalPages) {
+    var pages = [];
+    var start = Math.max(1, Math.min(page - 2, totalPages - 4));
+    var end = Math.min(totalPages, start + 4);
+    start = Math.max(1, end - 4);
+    for (var i = start; i <= end; i++) pages.push(i);
+    return pages;
+  }
+
+  function paginationHtml(total, page, pageSize) {
+    var totalPages = Math.max(1, Math.ceil(total / pageSize));
+    page = Math.min(Math.max(1, page), totalPages);
+    function btn(label, target, opts) {
+      opts = opts || {};
+      return '<button type="button" class="page-btn' + (opts.active ? ' active' : '') +
+        (opts.wide ? ' wide' : '') + '" data-page="' + target + '"' +
+        (opts.disabled ? ' disabled' : '') +
+        (opts.active ? ' aria-current="page"' : '') +
+        ' aria-label="' + esc(opts.label || (target + '페이지')) + '">' + label + '</button>';
+    }
+    return '<nav class="pagination" aria-label="페이지 이동">' +
+      btn('처음', 1, { wide: true, disabled: page === 1, label: '첫 페이지' }) +
+      btn('‹', page - 1, { disabled: page === 1, label: '이전 페이지' }) +
+      pageWindow(page, totalPages).map(function (p) {
+        return btn(String(p), p, { active: p === page });
+      }).join('') +
+      btn('›', page + 1, { disabled: page === totalPages, label: '다음 페이지' }) +
+      btn('마지막', totalPages, { wide: true, disabled: page === totalPages, label: '마지막 페이지' }) +
+      '<span class="page-status">' + fmt(page) + ' / ' + fmt(totalPages) + '페이지</span>' +
+      '<label class="select-wrap page-size-wrap"><span class="sr-only">페이지당 개수</span>' +
+        '<select class="select page-size" aria-label="페이지당 개수">' +
+          [20, 50, 100].map(function (n) {
+            return '<option value="' + n + '"' + (pageSize === n ? ' selected' : '') + '>' +
+              n + '개씩</option>';
+          }).join('') +
+        '</select></label>' +
+    '</nav>';
+  }
+
+  function bindPagination(container, stateObj, paint, listEl) {
+    if (!container) return;
+    container.querySelectorAll('.page-btn').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var next = parseInt(btn.dataset.page, 10);
+        if (!next || next === stateObj.page) return;
+        stateObj.page = next;
+        paint();
+        if (listEl) listEl.scrollIntoView({ block: 'start' });
+      });
+    });
+    var size = container.querySelector('.page-size');
+    if (size) {
+      size.addEventListener('change', function () {
+        stateObj.pageSize = parseInt(size.value, 10) || 50;
+        stateObj.page = 1;
+        paint();
+        if (listEl) listEl.scrollIntoView({ block: 'start' });
+      });
+    }
+  }
+
+  function pagedSlice(items, stateObj) {
+    var totalPages = Math.max(1, Math.ceil(items.length / stateObj.pageSize));
+    stateObj.page = Math.min(Math.max(1, stateObj.page || 1), totalPages);
+    var start = (stateObj.page - 1) * stateObj.pageSize;
+    return {
+      shown: items.slice(start, start + stateObj.pageSize),
+      start: items.length ? start + 1 : 0,
+      end: Math.min(items.length, start + stateObj.pageSize),
+      totalPages: totalPages
+    };
+  }
+
+
   /* ------------------------------------------------------------- all list */
   /* 전체 목록 is an HTML list (not the master PDF itself): every index and
      conversation can be searched here, then opened in the internal viewer. */
@@ -594,7 +671,7 @@
           '<span class="toolbar-info all-info" id="allInfo"></span>' +
         '</div>' +
         '<div class="list all-list" id="allList"></div>' +
-        '<div class="more-wrap" id="allMore"></div>' +
+        '<div class="pagination-wrap" id="allMore"></div>' +
       '</div>';
     bindAll();
     paintAllList();
@@ -687,7 +764,8 @@
         : entries.concat(conversations);
     }
 
-    var shown = entries.slice(0, as.limit);
+    var paged = pagedSlice(entries, as);
+    var shown = paged.shown;
     var st = bodyState();
     var bodyPending = searching && as.q.trim().length >= 2 && as.cat !== 'index' &&
       (as.cat === 'all'
@@ -695,6 +773,7 @@
         : !BODY.shards[as.cat] && !BODY.failed[as.cat]);
     info.textContent = fmt(entries.length) + '개' +
       (searching ? ' 검색 결과' : '') +
+      (entries.length ? ' · ' + fmt(paged.start) + '–' + fmt(paged.end) + ' 표시' : '') +
       (bodyPending ? ' · 본문 인덱스 불러오는 중…' : '');
 
     if (!entries.length) {
@@ -736,18 +815,8 @@
           '</a>';
       }).join('');
 
-    if (entries.length > shown.length) {
-      more.innerHTML = '<button type="button" class="btn btn-more" id="allMoreBtn">더 보기 <span>(' +
-        fmt(shown.length) + ' / ' + fmt(entries.length) + ')</span></button>';
-      document.getElementById('allMoreBtn').addEventListener('click', function () {
-        state.all.limit += 100;
-        paintAllList();
-        var nb = document.getElementById('allMoreBtn');
-        if (nb) nb.focus();
-      });
-    } else {
-      more.innerHTML = '';
-    }
+    more.innerHTML = paginationHtml(entries.length, as.page, as.pageSize);
+    bindPagination(more, as, paintAllList, list);
   }
 
   function bindAll() {
@@ -761,7 +830,7 @@
     });
     bindSearchForm(document.getElementById('allSearchForm'), input, function () {
       state.all.q = input.value;
-      state.all.limit = 100;
+      state.all.page = 1;
       paintAllList();
       loadAllBody();
       var list = document.getElementById('allList');
@@ -771,19 +840,19 @@
       input.value = '';
       clearBtn.hidden = true;
       state.all.q = '';
-      state.all.limit = 100;
+      state.all.page = 1;
       paintAllList();
       input.focus();
     });
     catSelect.addEventListener('change', function () {
       state.all.cat = catSelect.value;
-      state.all.limit = 100;
+      state.all.page = 1;
       paintAllList();
       loadAllBody();
     });
     sortSelect.addEventListener('change', function () {
       state.all.sort = sortSelect.value;
-      state.all.limit = 100;
+      state.all.page = 1;
       paintAllList();
     });
     loadAllBody();
@@ -860,7 +929,7 @@
 
   function renderCategory(cat) {
     if (state.cat.id !== cat.id) {
-      state.cat = { id: cat.id, q: '', year: 'all', sort: 'seq-asc', limit: 100 };
+      state.cat = { id: cat.id, q: '', year: 'all', sort: 'seq-asc', page: 1, pageSize: 50 };
     }
     var cs = state.cat;
     var s = cat.stats;
@@ -912,7 +981,7 @@
         '</div>' +
 
         '<div class="list" id="catList" style="--c:' + esc(cat.color) + '"></div>' +
-        '<div class="more-wrap" id="catMore"></div>' +
+        '<div class="pagination-wrap" id="catMore"></div>' +
       '</div>';
 
     bindCategory(cat);
@@ -922,7 +991,8 @@
   function paintCategoryList(cat) {
     var cs = state.cat;
     var all = filteredItems(cat);
-    var shown = all.slice(0, cs.limit);
+    var paged = pagedSlice(all, cs);
+    var shown = paged.shown;
     var list = document.getElementById('catList');
     var info = document.getElementById('catInfo');
     var more = document.getElementById('catMore');
@@ -932,6 +1002,7 @@
     info.textContent = (filtered
       ? fmt(all.length) + '개 / 전체 ' + fmt(cat.items.length) + '개'
       : '전체 ' + fmt(all.length) + '개') +
+      (all.length ? ' · ' + fmt(paged.start) + '–' + fmt(paged.end) + ' 표시' : '') +
       (cs.q.trim().length >= 2 && !BODY.shards[cat.id] && !BODY.failed[cat.id]
         ? ' · 본문 인덱스 불러오는 중…'
         : cs.q.trim().length >= 2 && BODY.failed[cat.id]
@@ -947,7 +1018,7 @@
         reset.addEventListener('click', function () {
           state.cat.q = '';
           state.cat.year = 'all';
-          state.cat.limit = 100;
+          state.cat.page = 1;
           renderCategory(cat);
         });
       }
@@ -955,7 +1026,7 @@
     }
 
     var tokens = tokensOf(cs.q);
-    var showIndex = cat.indexFile && cs.year === 'all' &&
+    var showIndex = cs.page === 1 && cat.indexFile && cs.year === 'all' &&
       tokens.every(function (t) { return '목차 폴더 목차'.indexOf(t) !== -1; });
     list.innerHTML =
       '<div class="list-head" aria-hidden="true"><span>번호</span><span>날짜</span><span>대화 제목</span>' +
@@ -979,18 +1050,8 @@
           '</a>';
       }).join('');
 
-    if (all.length > shown.length) {
-      more.innerHTML = '<button type="button" class="btn btn-more" id="moreBtn">더 보기 <span>(' +
-        fmt(shown.length) + ' / ' + fmt(all.length) + ')</span></button>';
-      document.getElementById('moreBtn').addEventListener('click', function () {
-        state.cat.limit += 100;
-        paintCategoryList(cat);
-        var nb = document.getElementById('moreBtn');
-        if (nb) nb.focus();
-      });
-    } else {
-      more.innerHTML = '';
-    }
+    more.innerHTML = paginationHtml(all.length, cs.page, cs.pageSize);
+    bindPagination(more, cs, function () { paintCategoryList(cat); }, list);
   }
 
   function bindCategory(cat) {
@@ -999,7 +1060,7 @@
 
     bindSearchForm(document.getElementById('catSearchForm'), search, function () {
       state.cat.q = search.value;
-      state.cat.limit = 100;
+      state.cat.page = 1;
       paintCategoryList(cat);
       var list = document.getElementById('catList');
       if (list) list.scrollIntoView({ block: 'start' });
@@ -1011,13 +1072,13 @@
     });
     sort.addEventListener('change', function () {
       state.cat.sort = sort.value;
-      state.cat.limit = 100;
+      state.cat.page = 1;
       paintCategoryList(cat);
     });
     document.querySelectorAll('.year-chip').forEach(function (btn) {
       btn.addEventListener('click', function () {
         state.cat.year = btn.dataset.year;
-        state.cat.limit = 100;
+        state.cat.page = 1;
         document.querySelectorAll('.year-chip').forEach(function (b) {
           b.classList.toggle('active', b === btn);
         });
