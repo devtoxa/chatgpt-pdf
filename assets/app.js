@@ -195,7 +195,7 @@
         '<section class="hero">' +
           '<div class="hero-main">' +
             '<p class="eyebrow">ChatGPT Archive · ' + esc(DATE_RANGE) + '</p>' +
-            '<h1>ChatGPT 대화 아카이브</h1>' +
+            '<h1>ChatGPT <span class="blue">대화 아카이브</span></h1>' +
             '<p class="lede">2023년부터 2026년까지의 대화 ' + fmt(TOTALS.conversations) + '건을 ' +
               fmt(TOTALS.categories) + '개 주제로 나눠, 한 대화당 한 개의 PDF로 정리했습니다. ' +
               '카테고리를 고르거나 전체 검색으로 원하는 대화를 바로 열어보세요.</p>' +
