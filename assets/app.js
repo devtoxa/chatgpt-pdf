@@ -1107,6 +1107,7 @@
   var pdfjsPromise = null;
   var pdfDoc = null;
   var pdfToken = 0;
+  var pdfHighlightRefresh = null;
 
   function loadPdfJs() {
     if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
@@ -1192,6 +1193,20 @@
         });
       }).catch(function () { /* Highlighting is best-effort; canvas remains. */ });
     }
+    pdfHighlightRefresh = function () {
+      if (!pdfDoc) return;
+      holders.forEach(function (holder) {
+        if (!holder.dataset.rendered) return;
+        var oldLayer = holder.querySelector('.pdf-text-layer');
+        if (oldLayer) oldLayer.remove();
+        var n = parseInt(holder.dataset.page, 10);
+        pdfDoc.getPage(n).then(function (page) {
+          if (token !== pdfToken) return;
+          return renderTextLayer(page, holder, holder.clientWidth || fitWidth(),
+            page.getViewport({ scale: 1 }));
+        }).catch(function () {});
+      });
+    };
     function renderPage(holder) {
       if (holder.dataset.rendered || holder.dataset.rendering) return;
       holder.dataset.rendering = '1';
@@ -1530,6 +1545,7 @@
     if (tocSearch && tocList) {
       bindSearchForm(document.getElementById('tocSearchForm'), tocSearch, function () {
         var tokens = tokensOf(tocSearch.value);
+        state.highlightQ = tocSearch.value;
         var visible = 0;
         tocList.querySelectorAll('.toc-item').forEach(function (a) {
           var e = entries[parseInt(a.dataset.i, 10)];
@@ -1537,9 +1553,16 @@
           var show = tokens.every(function (t) { return hay.indexOf(t) !== -1; });
           a.hidden = !show;
           if (show) visible++;
+          var seqEl = a.querySelector('.ti-seq');
+          if (seqEl) seqEl.innerHTML = highlight(e.seq, tokens);
+          var titleEl = a.querySelector('.ti-title');
+          if (titleEl) titleEl.innerHTML = highlight(e.title, tokens);
+          var subEl = a.querySelector('.ti-sub');
+          if (subEl) subEl.innerHTML = highlight(e.sub, tokens);
         });
         var empty = document.getElementById('tocEmpty');
         if (empty) empty.hidden = visible > 0;
+        if (pdfHighlightRefresh) pdfHighlightRefresh();
       });
     }
   }
