@@ -735,3 +735,23 @@ body { padding-bottom: env(safe-area-inset-bottom); }
 @media (prefers-reduced-motion: reduce) {
   .pdf-progress.indeterminate i { animation: none; width: 100% !important; }
 }
+
+
+/* 현재 목차 항목 + 검색어 하이라이트 */
+.toc-item.active {
+  background: #dbeafe; color: #111;
+  box-shadow: inset 5px 0 0 var(--c, #2563eb);
+}
+.toc-item.active .ti-title { color: #1d4ed8; }
+.pdf-page { position: relative; }
+.pdf-text-layer {
+  position: absolute; inset: 0; overflow: hidden;
+  line-height: 1; pointer-events: none;
+}
+.pdf-text-layer span {
+  position: absolute; white-space: pre; color: transparent;
+  transform-origin: 0 0;
+}
+.pdf-text-layer mark {
+  background: rgba(253, 224, 71, 0.55); color: transparent; padding: 0;
+}

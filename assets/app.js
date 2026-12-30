@@ -178,6 +178,7 @@
 
   var state = {
     homeQ: '',
+    highlightQ: '',
     homeScroll: null,
     readerBack: '#/',
     cat: { id: null, q: '', year: 'all', sort: 'seq-asc', page: 1, pageSize: 50 },
@@ -479,12 +480,14 @@
     });
     bindSearchForm(document.getElementById('homeSearchForm'), input, function () {
       submittedQ = input.value;
+      state.highlightQ = input.value;
       update(true);
     });
     clearBtn.addEventListener('click', function () {
       input.value = '';
       submittedQ = '';
       state.homeQ = '';
+      state.highlightQ = '';
       update(false);
       input.focus();
     });
@@ -493,6 +496,7 @@
       if (!b) return;
       input.value = b.dataset.q;
       submittedQ = b.dataset.q;
+      state.highlightQ = b.dataset.q;
       update(true);
     });
     update(false);
@@ -830,6 +834,7 @@
     });
     bindSearchForm(document.getElementById('allSearchForm'), input, function () {
       state.all.q = input.value;
+      state.highlightQ = input.value;
       state.all.page = 1;
       paintAllList();
       loadAllBody();
@@ -840,6 +845,7 @@
       input.value = '';
       clearBtn.hidden = true;
       state.all.q = '';
+      state.highlightQ = '';
       state.all.page = 1;
       paintAllList();
       input.focus();
@@ -1017,6 +1023,7 @@
       if (reset) {
         reset.addEventListener('click', function () {
           state.cat.q = '';
+          state.highlightQ = '';
           state.cat.year = 'all';
           state.cat.page = 1;
           renderCategory(cat);
@@ -1060,6 +1067,7 @@
 
     bindSearchForm(document.getElementById('catSearchForm'), search, function () {
       state.cat.q = search.value;
+      state.highlightQ = search.value;
       state.cat.page = 1;
       paintCategoryList(cat);
       var list = document.getElementById('catList');
@@ -1154,6 +1162,36 @@
       var w = Math.round(fitWidth() * zoom);
       holders.forEach(function (h) { h.style.width = w + 'px'; });
     }
+    function renderTextLayer(page, holder, cssW, base) {
+      var tokens = tokensOf(state.highlightQ);
+      if (!tokens.length || !window.pdfjsLib) return Promise.resolve();
+      return page.getTextContent().then(function (textContent) {
+        if (token !== pdfToken) return;
+        var viewport = page.getViewport({ scale: cssW / base.width });
+        var layer = document.createElement('div');
+        layer.className = 'pdf-text-layer';
+        holder.appendChild(layer);
+        (textContent.items || []).forEach(function (item) {
+          if (!item.str) return;
+          var lower = item.str.toLowerCase();
+          if (!tokens.some(function (t) { return lower.indexOf(t) !== -1; })) return;
+          var transform = window.pdfjsLib.Util.transform(viewport.transform, item.transform);
+          var fontHeight = Math.hypot(transform[2], transform[3]);
+          var angle = Math.atan2(transform[1], transform[0]);
+          var span = document.createElement('span');
+          span.innerHTML = highlight(item.str, tokens);
+          span.style.left = transform[4] + 'px';
+          span.style.top = (transform[5] - fontHeight) + 'px';
+          span.style.fontSize = fontHeight + 'px';
+          var style = textContent.styles && textContent.styles[item.fontName];
+          if (style && style.fontFamily) span.style.fontFamily = style.fontFamily;
+          layer.appendChild(span);
+          var desiredWidth = item.width * viewport.scale;
+          var scaleX = span.offsetWidth ? desiredWidth / span.offsetWidth : 1;
+          span.style.transform = 'rotate(' + angle + 'rad) scaleX(' + scaleX + ')';
+        });
+      }).catch(function () { /* Highlighting is best-effort; canvas remains. */ });
+    }
     function renderPage(holder) {
       if (holder.dataset.rendered || holder.dataset.rendering) return;
       holder.dataset.rendering = '1';
@@ -1170,7 +1208,8 @@
         canvas.setAttribute('aria-label', n + '쪽');
         holder.style.aspectRatio = base.width + ' / ' + base.height;
         holder.appendChild(canvas);
-        return page.render({ canvasContext: canvas.getContext('2d'), viewport: viewport }).promise;
+        return page.render({ canvasContext: canvas.getContext('2d'), viewport: viewport }).promise
+          .then(function () { return renderTextLayer(page, holder, cssW, base); });
       }).then(function () {
         holder.dataset.rendered = '1';
         delete holder.dataset.rendering;
@@ -1386,13 +1425,14 @@
 
     document.title = (cur.isMaster ? '전체 목록' : cur.shortTitle) + ' · ChatGPT 대화 아카이브';
 
+    var highlightTokens = tokensOf(state.highlightQ);
     var tocHtml = entries.map(function (e, i) {
       var active = i === currentIdx;
       return '<a class="toc-item' + (active ? ' active' : '') + '" href="' + e.href + '" data-i="' + i + '"' +
         (active ? ' aria-current="page"' : '') + '>' +
-        (e.seq ? '<span class="ti-seq">' + esc(e.seq) + '</span>' : '') +
-        '<span class="ti-body"><span class="ti-title">' + esc(e.title) + '</span>' +
-        '<span class="ti-sub">' + esc(e.sub) + '</span></span></a>';
+        (e.seq ? '<span class="ti-seq">' + highlight(e.seq, highlightTokens) + '</span>' : '') +
+        '<span class="ti-body"><span class="ti-title">' + highlight(e.title, highlightTokens) + '</span>' +
+        '<span class="ti-sub">' + highlight(e.sub, highlightTokens) + '</span></span></a>';
     }).join('');
 
     app.innerHTML =
@@ -1582,6 +1622,7 @@
   document.querySelectorAll('.brand, .site-nav a[data-nav="home"]').forEach(function (a) {
     a.addEventListener('click', function (e) {
       state.homeQ = '';
+      state.highlightQ = '';
       state.homeScroll = null;
       if (parseRoute().name === 'home' && !parseRoute().focus) {
         e.preventDefault();
