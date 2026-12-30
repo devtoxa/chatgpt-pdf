@@ -1,3 +1,4 @@
+@import url('https://fonts.googleapis.com/css2?family=Poor+Story&display=swap');
 /* ==========================================================================
    ChatGPT 대화 아카이브 — index.html / PDF viewer styles
    ========================================================================== */
@@ -558,7 +559,6 @@ mark { background: var(--mark-bg); color: inherit; border-radius: 3px; padding: 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
 }
-@import url('https://fonts.googleapis.com/css2?family=Poor+Story&display=swap');
 *{font-family:'Poor Story',sans-serif!important;border-radius:0!important;box-shadow:none!important}
 body{background:#fff!important;color:#111!important}
 a{color:#2563eb}
